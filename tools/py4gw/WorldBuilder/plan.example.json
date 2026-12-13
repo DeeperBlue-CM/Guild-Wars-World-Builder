@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "jobs": [
+    {"map_id": 12, "category": "npc",      "context": 1, "slot": 1},
+    {"map_id": 13, "category": "gadget",   "context": 2, "slot": 3},
+    {"map_id": 14, "category": "dialogue", "context": 1, "slot": 1},
+    {"map_id": 15, "category": "npc",      "context": 1, "slot": 1},
+    {"map_id": 16, "category": "enemy",    "context": 1, "slot": 1}
+  ]
+}

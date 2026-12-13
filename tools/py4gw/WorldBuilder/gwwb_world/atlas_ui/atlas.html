@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>GWWB · Atlas des visites</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<header>
+  <svg class="logo" viewBox="0 0 42 42" aria-hidden="true"><path d="M21 2 40 12 21 22 2 12Z" fill="#79efd4"/><path d="M3 19 21 29 39 19M3 27 21 37 39 27" fill="none" stroke="#52bfae" stroke-width="3"/><path d="m12 13 7-5 4 4 2-1 5 3" fill="none" stroke="#103e42" stroke-width="2"/></svg>
+  <b>GWWB</b><span class="divider"></span><h1>Atlas des visites</h1>
+  <span id="source"></span>
+  <button id="export" class="primary" title="Exporter les résultats ou recharger des tracés">Exporter <svg viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></svg></button>
+</header>
+<main>
+ <nav aria-label="Explorateur">
+   <div class="section"><h2>Explorateur</h2><label for="map">Carte du plan</label><select id="map"></select></div>
+   <div class="navbody">
+    <div class="line"><strong>Visites</strong><small id="count"></small></div>
+    <div id="visits"></div>
+   </div>
+   <div class="section bottom"><div class="line"><span>Plan d’équipe</span><strong id="percent"></strong></div><progress id="progress"></progress><p id="unseen"></p></div>
+ </nav>
+ <section class="stage">
+  <div class="viewport">
+   <canvas id="surface" tabindex="0" aria-label="Carte interactive. En 2D, flèches pour déplacer le fond sous le centre, Maj pour le pas fin. Plus et moins pour zoomer, R pour recentrer." aria-describedby="coordinates"></canvas>
+   <div class="switch" aria-label="Projection"><button id="flat">2D</button><button id="relief">3D</button></div>
+   <select id="plane" aria-label="Plan de navigation"></select>
+   <div class="drawing"><button id="draw" title="Dessiner sur le fond 2D">Tracer</button><button id="undo" aria-label="Annuler le dernier point" title="Annuler le dernier point">↶</button></div>
+   <div class="maptools">
+    <button id="plus" aria-label="Zoom avant">+</button><button id="minus" aria-label="Zoom arrière">−</button>
+    <button id="center" aria-label="Recentrer" title="Recentrer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button>
+   </div>
+   <div class="compass" aria-hidden="true"><b>N</b><svg viewBox="0 0 28 34"><path d="M14 1 25 31 14 24 3 31Z" fill="#e1f6ef"/><path d="M14 1v23l11 7z" fill="#639d96"/></svg></div>
+   <div class="legend">
+    <span id="scale"></span>
+    <output id="coordinates" aria-live="off"></output>
+    <div id="mesh"></div><div id="trailKey">Pointillés · suite de la visite</div><div id="drawHint" role="status"></div>
+   </div>
+   <div id="tip" hidden></div>
+   <div id="empty" hidden>Aucune visite déposée pour cette carte.</div>
+  </div>
+  <div class="timeline">
+    <div class="line"><h2>Rejeu</h2><span id="gap" role="status"></span><small id="sample"></small></div>
+    <div id="rich-strip" hidden>
+      <div id="rich-legend"></div>
+      <div class="rich-lanes">
+        <canvas id="rich-marks" height="32" width="1600" aria-hidden="true"></canvas>
+        <span id="rich-cursor"></span>
+      </div>
+    </div>
+    <input type="range" min="0" max="0" value="0" id="scrub" aria-label="Position dans la visite">
+    <div class="controls">
+      <button id="prev" title="Échantillon précédent" aria-label="Échantillon précédent">Ⅰ◀</button>
+      <button id="play" class="primary" aria-label="Lire"></button>
+      <button id="next" title="Échantillon suivant" aria-label="Échantillon suivant">▶Ⅰ</button>
+      <output id="time"></output>
+      <select aria-label="Vitesse de lecture" id="speed"><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select>
+    </div>
+    <div class="trackrow"><label for="track">Repère</label><select id="track"></select><label class="trails"><input id="trails" type="checkbox" checked> Trajectoires</label></div>
+  </div>
+ </section>
+ <aside>
+   <div class="section"><div class="line"><h2>Analyse</h2><small id="scope"></small></div>
+    <div class="tabs" aria-label="Analyse de la carte">
+     <button data-tab="movement">Parcours</button><button data-tab="dialogues">Dialogues</button>
+     <button data-tab="conditions">Quêtes</button><button data-tab="gaps">À vérifier</button>
+     <button data-tab="coverage">Couverture par secteur</button>
+     <button data-tab="rich" id="rich-tab" hidden>Journal</button>
+    </div>
+   </div>
+   <div id="analysis"></div>
+ </aside>
+</main>
+<dialog id="review" aria-labelledby="review-title"></dialog>
+<dialog id="drawer">
+ <input id="review-file" type="file" accept=".json" hidden>
+ <div class="line"><h2>Exporter les résultats</h2><button id="close" aria-label="Fermer">×</button></div>
+ <div id="downloads"></div>
+</dialog>
+<script id="data" type="application/json">/* DATA */</script>
+<script>/* SCRIPT */</script>
+</body></html>

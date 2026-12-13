@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>GWWB · Rejeu des entités</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--base:#0c141b;--panel:#131e28;--line:#2b3b48;--text:#edf5f8;--muted:#aac0cd;--mint:#77e9cd;--sky:#94caff;--gold:#ffca81;--rose:#ff9e9a;--violet:#c4acff;--mono:Consolas,monospace}
+body{margin:0;color:var(--text);background:var(--base);font:14px/1.45 "Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit;background:#182735;border:1px solid #394d5d;border-radius:7px;min-height:36px;min-width:0;padding:6px 12px}
+button,select{cursor:pointer}button:disabled{opacity:.42;cursor:default}
+button:not(:disabled):hover,select:hover{background:#263b49}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.7px;font-weight:600}h2{font-size:17px;font-weight:600}h3{font-size:14px}
+p,small,label{color:var(--muted)}small{font-size:12px}
+code,.mono,time{font:14px var(--mono);font-variant-numeric:tabular-nums}
+header{background:#111c25;border-bottom:1px solid var(--line)}
+.bar,main{max-width:1340px;margin:auto;padding-inline:clamp(12px,3.8vw,52px)}
+.bar,.row,.tools,.lead,.titlebar,.pair{display:flex;align-items:center;gap:12px}
+.bar{height:60px}.logo{color:var(--mint);width:32px;height:32px}.brand{font-size:18px;letter-spacing:1.8px}
+.crumb{padding-left:16px;margin-left:4px;border-left:1px solid #446071;color:var(--muted)}
+.badge{background:#332c22;color:var(--gold);font-size:12px;font-weight:600;padding:5px 10px;border-radius:5px;margin-left:auto}
+.lead,.titlebar,.pair{justify-content:space-between}.lead{margin:22px 0 16px}.lead p{margin-top:4px;font-size:13px}
+.duration{font:16px var(--mono);color:var(--muted)}
+section,aside{background:var(--panel);border:1px solid var(--line);border-radius:13px;min-width:0}
+.timeline{padding:16px 21px 14px}
+.tools{flex-wrap:wrap;gap:8px}.tools button{padding:8px}.tools #play{font-weight:650;color:#0c2e2b;background:var(--mint);border-color:transparent;padding-inline:14px;min-width:93px;gap:7px}
+#clock{font:600 23px var(--mono);letter-spacing:.3px;margin-right:8px;color:var(--mint)}
+#rate{padding:5px 7px}.tools .help{margin-left:auto}
+kbd{padding:2px 6px;border:1px solid #465968;border-radius:4px;font:12px var(--mono);color:#ccdae2}
+.score{--label:115px;position:relative;margin:10px 12px 0 0}
+#lanes{position:relative;padding-top:1px}.lane{display:grid;grid-template-columns:var(--label) minmax(0,1fr);align-items:center;color:var(--muted);height:32px;font-size:12px}
+.track{height:100%;position:relative;border-bottom:1px solid #243642;background:repeating-linear-gradient(90deg,#2c3e4c 0 1px,transparent 1px calc(100% / 6))}
+.track::before{content:"";position:absolute;top:50%;width:100%;height:1px;background:#3a4b5666}
+.mark{position:absolute;height:24px;width:24px;border:0;background:transparent;min-height:0;padding:0;transform:translate(-50%,-50%);top:50%;border-radius:6px;color:var(--tint)}
+.mark span{display:block;background:currentColor;width:10px;height:10px;border-radius:50%;margin:auto}
+.mark[data-lane="0"] span{border-radius:1px}.mark[data-lane="2"] span{border-radius:2px;transform:rotate(45deg)}
+.mark[data-duo] span{width:7px;height:7px;box-shadow:0 10px currentColor;transform:translateY(-5px)}
+.mark[aria-pressed=true]{outline:1px solid currentColor;background:#172932}
+.cursor{position:absolute;pointer-events:none;top:0;bottom:0;right:0;left:var(--label)}
+#needle{position:absolute;height:100%;background:#a2ffe4;width:1px;box-shadow:0 0 7px #80f7cc55}
+#needle:before{content:"";position:absolute;top:-3px;left:-4px;border-top:6px solid var(--mint);border-inline:4px solid transparent}
+#scrub{display:block;position:relative;margin:0 0 0 calc(var(--label) - 8px);padding:0;width:calc(100% - var(--label) + 16px);min-height:25px;accent-color:var(--mint);cursor:pointer}
+.ticks{position:relative;height:15px;margin-left:var(--label);color:var(--muted);font:12px var(--mono)}
+.ticks span{position:absolute;transform:translateX(-50%)}.ticks span:last-child{transform:translateX(-75%)}
+.columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:16px;margin:16px 0}
+.titlebar{padding:16px 18px}.titlebar .mono{color:var(--muted);font-size:12px}
+.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,auto);gap:8px;padding:0 18px 14px}
+.search{display:flex;align-items:center;position:relative}.search input{padding-left:34px;width:100%;background:#0e1922}
+.search svg{position:absolute;left:10px;color:var(--muted);pointer-events:none}.search input::placeholder{color:#9baeb9}
+#list{height:425px;overflow:auto;scrollbar-color:#445767 transparent;scroll-padding:4px;border-top:1px solid var(--line)}
+.entry{display:grid;grid-template-columns:62px 32px 1fr 16px;align-items:center;gap:10px;background:transparent;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;padding:10px 17px;min-height:58px}
+.entry:focus-visible{outline-offset:-3px}.entry[aria-pressed=true]{background:#183c3d;box-shadow:inset 3px 0 var(--mint)}
+.entry time{color:var(--muted);font-size:13px}.entry strong{font-weight:600}.entry small{display:block;margin-top:1px}
+.entry .mono{color:#809ba9}.symbol{display:grid;place-items:center;background:color-mix(in srgb,var(--tint) 11%,transparent);color:var(--tint);border-radius:8px;height:32px}
+#empty{margin:28px 18px}
+aside{padding:0 20px 14px}aside .titlebar{padding-inline:0}.tabs{gap:6px}.tabs button{padding:4px 12px;min-height:32px;font-size:13px}
+.tabs button[aria-pressed=true]{color:var(--mint);background:#143932;border-color:#37645c}
+#readout{border-top:1px solid var(--line);padding:15px 0}
+#heading{font-weight:600;font-size:16px}#status{color:var(--gold);font-size:12px}
+.metrics,.properties{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px;margin-top:14px}
+.metric strong{font:14px var(--mono)}.metric small{font-size:13px}
+.trackbar{height:6px;border-radius:3px;background:#30404a;margin-top:6px;overflow:hidden}
+.trackbar i{display:block;height:100%;background:var(--tint)}.properties .pair{padding-block:3px;gap:4px}
+.properties b{font-weight:500;overflow-wrap:anywhere;text-align:right}.unknown{color:var(--gold)}
+.callout{border-top:1px solid var(--line);padding-top:13px}.callout h3{margin:.4em 0;font-size:16px;font-weight:600}
+.callout p,#gap{font-size:13px}.kicker{color:var(--mint);font-size:11px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase}
+details{margin-top:12px}summary{cursor:pointer;color:var(--sky);font-size:13px}
+pre{max-height:230px;font:13px/1.45 var(--mono);color:var(--muted);background:#0d1820;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;padding:12px}
+footer{color:var(--muted);font-size:12px;padding:0 0 24px;display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+footer code{font-size:12px}#failure{margin:18px 0;padding:16px;background:#442628}
+[hidden]{display:none!important}
+@media(max-width:980px){.columns{grid-template-columns:1fr 1.15fr}.properties{grid-template-columns:1fr;gap:4px}.entry{grid-template-columns:56px 1fr;gap:8px;padding:10px 14px}.entry .symbol,.entry svg{display:none}.help{display:none}.titlebar{flex-wrap:wrap}}
+@media(max-width:760px){.columns{grid-template-columns:1fr}#list{height:248px}.properties{grid-template-columns:repeat(2,1fr)}.timeline{padding:13px}.score{--label:88px}.duration,.crumb{display:none}.lead{margin:14px 0}.lead p{max-width:35em}.ticks span:nth-child(even){display:none}}
+@media(max-width:480px){.bar{gap:7px;height:52px}.brand{font-size:15px}.logo{width:26px;height:26px}.badge{font-size:11px;padding:4px 7px}.titlebar{padding:13px 12px}.filters{padding:0 12px 10px;grid-template-columns:1fr}.tools{gap:5px}.tools #play{min-width:0;padding-inline:8px}#clock{font-size:17px;margin-right:2px}.tools button{padding:6px}#rate{font-size:12px}aside{padding-inline:12px}.properties{grid-template-columns:1fr;gap:3px}.metrics{grid-template-columns:1fr;gap:10px}.score{--label:77px}.lane{font-size:11px}.tabs button{padding:4px 8px}}
+@media(max-width:980px){.entry .mono{display:none}}
+@media(min-width:761px) and (max-width:980px){.filters{grid-template-columns:1fr}}
+@media(max-width:560px){.mark{width:12px}.mark[data-duo]{width:9px}.mark span{width:7px;height:7px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 1 30 9v14l-14 8L2 23V9Z"/><path d="m8 23 5-11 11-4-5 11Z M13 12l6 7"/></svg>
+<b class="brand">GWWB</b><span class="crumb">Atlas de terrain</span><span class="badge">Simulation hors ligne</span>
+</div></header>
+<main>
+<div class="lead"><div><h1>Rejeu des entités</h1><p>Deux PNJ du même modèle, suivis par présence locale.</p></div><span class="duration">1 500 ms</span></div>
+<p id="failure" role="alert" hidden>Rejeu indisponible. Régénérez la démonstration locale.</p>
+<noscript>Activez JavaScript dans votre navigateur pour explorer le relevé.</noscript>
+<div id="workspace" hidden>
+<section class="timeline" aria-label="Chronologie">
+<div class="tools"><output id="clock"></output>
+<button id="prev" aria-label="Instant précédent"><svg viewBox="0 0 24 24"><path d="M5 5v14m14 0L9 12l10-7Z"/></svg></button>
+<button id="play" class="row">Lire</button>
+<button id="next" aria-label="Instant suivant"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7Z"/></svg></button>
+<select aria-label="Vitesse de lecture" id="rate"><option value=".25" selected>× 0,25</option><option value=".5">× 0,5</option><option value="1">× 1</option><option value="2">× 2</option></select>
+<small class="help"><kbd>←</kbd> <kbd>→</kbd> Parcourir &nbsp; <kbd>/</kbd> Rechercher</small></div>
+<div class="score">
+<div id="lanes"></div>
+<input type="range" id="scrub" min="0" step="1" aria-label="Temps en millisecondes">
+<div class="ticks" id="ticks" aria-hidden="true"></div>
+</div>
+</section>
+<div class="columns">
+<section aria-labelledby="journal"><div class="titlebar"><h2 id="journal">Journal de visite</h2><span class="mono" id="count" aria-live="polite"></span></div>
+<div class="filters"><div class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg><input id="query" type="search" placeholder="Rechercher une preuve" aria-label="Rechercher une preuve"></div>
+<select id="filter" aria-label="Filtrer le journal"><option value="0">Toute la visite</option><option value="1">PNJ 01</option><option value="2">PNJ 02</option><option value="3">Objet 03</option></select></div>
+<div id="list"></div></section>
+<aside aria-labelledby="inspect"><div class="titlebar"><h2 id="inspect">Inspecteur</h2><div class="row tabs"><button data-agent="1" id="a1">PNJ 01</button><button data-agent="2" id="a2">PNJ 02</button></div></div>
+<div id="readout"></div>
+<div class="callout" id="proof"><div class="pair"><span class="kicker" id="ref"></span><time id="at"></time></div>
+<h3 id="subject"></h3><p id="why"></p><details><summary>Données de la preuve</summary><pre id="raw"></pre></details>
+</div></aside>
+</div>
+<footer><span>Dernier relevé connu · aucune interpolation · pertes à la source inconnues</span><span>Empreinte de l’état &nbsp;<code id="digest"></code></span></footer>
+</div>
+</main>
+<script type="application/json" id="fixture">__SYNTHETIC__</script>
+<script>
+"use strict";
+function openLab({data,checkpoints}){
+ const $=id=>document.getElementById(id), el=(tag,cls,text)=>{const n=document.createElement(tag); if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
+ if(!checkpoints.length || data.source!=="synthetic" || data.version!==1)throw Error();
+ const tracks=["Présences","Actions","Interactions","Quêtes"],colors=["var(--mint)","var(--rose)","var(--violet)","var(--gold)"];
+ const icons=["M2 12h5l4-8 3 16 3-8h5","M2 18l7-7 4 4 8-10m-7 0h7v7","M4 4h16v12H9l-5 4V4zm4 6h8","M5 20V4m0 1h14l-3 5 3 5H5"];
+ const max=checkpoints.at(-1).t_ms, pad=n=>String(n).padStart(2,"0"), name=id=>id===3?"Objet 03":"PNJ "+pad(id);
+ const fmt=t=>String(t).replace(/(\d)(?=\d{3}$)/,"$1 ")+" ms";
+ const searchKey=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+ const items=[];
+ function add(track,raw,ids,label,detail,explanation,agent=ids[0]){
+   const id=items.length+1;
+   items.push({id,track,raw,ids,label,detail,explanation,agent,t:raw.t_ms,
+     search:searchKey(["P"+pad(id),label,detail,tracks[track],fmt(raw.t_ms),...ids.map(name)].join(" "))});
+ }
+ const prior=new Map();
+ for(const frame of data.frames){
+   if(!frame.entities.length) add(0,frame,[...prior.keys()],"Fin de visibilité","Deux présences interrompues","Aucune entité relevée à cet instant. Une disparition de la vue ne prouve aucune mort.");
+   for(const e of frame.entities){
+     const key=e.local_id, change=e.change, old=prior.get(key), row={t_ms:frame.t_ms,...e};
+     if(!old) add(0,row,[key],"Première observation",name(key)+" · modèle "+e.model,"Le premier relevé établit une présence locale. L’heure d’apparition reste inconnue.");
+     else if(change){
+       const weapon=old.profile.weapon!==change.values.weapon;
+       add(0,row,[key],weapon?"Changement d’arme":"Nom disponible",name(key)+" · révision "+e.revision,
+         (weapon?"L’arme passe du type "+old.profile.weapon+" au type "+change.values.weapon+".":"La référence du nom devient disponible.")+
+         " Dernière vérification à "+fmt(change.previous_check_ms)+". Le moment précis du changement reste inconnu.");
+     }
+     if(old && old.state.bleeding!==e.state.bleeding) {
+       const label=v=>v==null?"inconnu":v?"présent":"absent";
+       add(0,{t_ms:frame.t_ms,local_id:key,before:old.state.bleeding,bleeding:e.state.bleeding},[key],
+         e.state.bleeding?"Saignement observé":"Saignement à vérifier",name(key)+" · état modifié",
+         "Saignement "+label(old.state.bleeding)+" à "+fmt(old.at)+", "+label(e.state.bleeding)+" à "+fmt(frame.t_ms)+". La source et la durée de la condition restent inconnues.");
+     }
+     prior.set(key,{profile:change?change.values:old.profile,state:e.state,at:frame.t_ms});
+   }
+ }
+ data.window.events.forEach((evt,i)=>{
+   const hit=evt.code===30;
+   add(1,{...evt,order:i+1},[evt.actor,evt.recipient].filter(Boolean),hit?"Dégâts reçus":evt.code===1?"Début de compétence":"Fin de compétence",
+       name(evt.actor)+(evt.recipient?" → "+name(evt.recipient):"")+(hit?" · −0,1":" · n° "+evt.value),
+       hit?"Deux impacts identiques sont conservés à 250 ms. La fraction signée reste en unité source. Aucune conversion en points de vie.":"Une compétence observée ne révèle pas la barre complète du PNJ.",hit?evt.recipient:evt.actor);
+ });
+ const scopes=new Map();
+ for(const event of data.interactions){
+   if(event.subject)scopes.set(event.interaction,event.subject);
+   const id=scopes.get(event.interaction);
+   add(2,event,[id],event.gadget?"Interaction avec un objet":event.sent?"Choix envoyé":event.response?"Réponse confirmée":"Dialogue en contexte",
+       name(id)+(event.gadget?" · en attente":" · échange "+pad(event.interaction)),
+       event.gadget?"Aucune réponse observée pour cet objet.":event.sent?"L’envoi du choix "+event.sent+" ne suffit pas à confirmer son résultat.":event.response?"La réponse "+event.response+" est explicitement rattachée au choix "+event.for_choice+" dans cette simulation.":"La référence de contexte "+event.context+" ne confirme pas le dialogue. Le choix 80 est proposé, le 81 est déduit.");
+ }
+ for(const q of data.quests)add(3,q,[],q.state==="active"?"Quête active":"Quête au statut inconnu","Quête n° "+q.quest,"Une autre quête suivie ne prouve pas l’absence de celle-ci dans le journal.");
+ items.sort((a,b)=>a.t-b.t||a.id-b.id);
+ const lanes=$("lanes"),marks=[];
+ tracks.forEach((label,i)=>{
+   const lane=el("div","lane"),track=el("div","track");
+   lane.append(el("span","",label),track);lanes.append(lane);
+   for(const cp of checkpoints){
+    const group=items.filter(x=>x.track===i&&x.t===cp.t_ms);
+    if(!group.length)continue;
+    const mark=el("button","mark"),desc=group.map(x=>x.label+" · "+x.detail).join(" / ");
+    mark.style.setProperty("--tint",colors[i]);mark.style.left=cp.t_ms/max*100+"%";
+    mark.dataset.lane=i;mark.append(el("span"));if(group.length>1)mark.dataset.duo="";
+    mark.title=fmt(cp.t_ms)+" · "+desc;mark.setAttribute("aria-label",mark.title);
+    mark.onclick=()=>jump(group[(group.indexOf(chosen)+1)%group.length],true);
+    marks.push({mark,group});track.append(mark);
+   }
+ });
+ const cursor=el("div","cursor"),needle=el("span");needle.id="needle";cursor.append(needle);lanes.append(cursor);
+ for(let i=0;i<=6;i++){const tick=el("span","",Math.round(max*i/6));tick.style.left=i*100/6+"%";$("ticks").append(tick)}
+ function atTime(t){
+   const last=items.findLast(x=>x.t<=t);
+   return items.find(x=>x.t===last.t&&x.raw.bleeding===true)||last;
+ }
+ let chosen=atTime(500),agent=chosen.agent||1,t=chosen.t,playing=0,rows=[];
+ const scrub=$("scrub");scrub.max=max;
+ function filterList(){
+   const term=searchKey($("query").value.trim()),subject=Number($("filter").value);
+   const list=$("list");list.replaceChildren();rows=[];
+   for(const item of items.filter(x=>(!subject||x.ids.includes(subject))&&x.search.includes(term))){
+     const b=el("button","entry"),sym=el("span","symbol"),words=el("div");
+     sym.style.setProperty("--tint",colors[item.track]);
+     sym.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[item.track]+'"/></svg>';
+     words.append(el("strong","",item.label),el("small","",item.detail));
+     b.append(el("time","",fmt(item.t)),sym,words,el("span","mono","›"));
+     b.onclick=()=>jump(item);b.dataset.proof=item.id;
+     b.setAttribute("aria-pressed",item===chosen);list.append(b);rows.push({b,item});
+   }
+   $("count").textContent=rows.length+(rows.length===1?" preuve":" preuves");
+   if(!rows.length){const p=el("p","","Aucun résultat. Effacez le filtre ou modifiez la recherche.");p.id="empty";list.append(p)}
+ }
+ function showChoice(){
+   for(const {b,item} of rows)b.setAttribute("aria-pressed",item===chosen);
+   for(const {mark,group} of marks)mark.setAttribute("aria-pressed",group.includes(chosen));
+ }
+ function centerChoice(){
+   const target=rows.find(x=>x.item===chosen)?.b;if(!target)return;
+   const list=$("list");list.scrollTop+=target.getBoundingClientRect().top-list.getBoundingClientRect().top-list.clientHeight/2+target.clientHeight/2;
+ }
+ function inspector(cp){
+   const read=$("readout");read.replaceChildren();
+   const entity=cp.state.entities.find(e=>e.local_id===agent);
+   for(const button of document.querySelectorAll("[data-agent]"))button.setAttribute("aria-pressed",Number(button.dataset.agent)===agent);
+   if(!entity){
+     const p=el("p","",agent===3?"Objet 03 · état après interaction inconnu.":"Hors visibilité. Aucune donnée actuelle, décès inconnu.");
+     p.id="gap";read.append(p);return;
+   }
+   const head=el("div","pair"),title=el("h3","","Modèle "+entity.model+" · révision "+entity.revision),status=el("small","","Relevé à "+fmt(cp.state.observed_ms));
+   title.id="heading";status.id="status";head.append(title,status);read.append(head);
+   const metrics=el("div","metrics"),s=entity.state,p=entity.profile;
+   for(const [label,v,cap,tint] of [["Vie",s.hp,s.max_hp,"var(--mint)"],["Énergie",s.energy,s.max_energy,"var(--sky)"]]){
+     const m=el("div","metric"),legend=el("div","pair"),bar=el("div","trackbar"),fill=el("i");
+     legend.append(el("small","",label),el("strong","",v==null?"Inconnue":Math.round(v*100)+" %"));
+     fill.style.setProperty("--tint",tint);fill.style.width=v==null?0:v*100+"%";bar.append(fill);
+     m.append(legend,bar,el("small","","Maximum "+(cap??"inconnu")));metrics.append(m);
+   }
+   const props=el("div","properties"),flag=v=>v==null?null:v?"Oui":"Non";
+   for(const [k,v] of [["Saignement",flag(s.bleeding)],["Brûlure",flag(s.burning)],["Nom · réf.",p.name_ref],["Profession",p.primary],["Niveau",p.level],["Arme · type",p.weapon],["Propriétaire",s.owner?name(s.owner):null],["Profil vérifié",fmt(entity.checked_ms)]]){
+     const pair=el("div","pair");pair.append(el("small","",k),el("b",v==null?"unknown":"",v??"Inconnu"));props.append(pair);
+   }
+   read.append(metrics,props);
+ }
+ function paint(){
+   const cp=checkpoints.findLast(x=>x.t_ms<=t);
+   $("clock").textContent=fmt(t);scrub.value=t;scrub.setAttribute("aria-valuetext",fmt(t));needle.style.left=t*100/max+"%";
+   $("digest").textContent=cp.digest.slice(0,16);$("digest").title=cp.digest;
+   $("prev").disabled=t===0;$("next").disabled=t===max;
+   $("ref").textContent=tracks[chosen.track]+" · P"+pad(chosen.id);
+   $("at").textContent=fmt(chosen.t);$("subject").textContent=chosen.label+" · "+chosen.detail;
+   $("why").textContent=chosen.explanation;$("raw").textContent=JSON.stringify(chosen.raw,null,2);
+   inspector(cp);showChoice();
+ }
+ function stop(){cancelAnimationFrame(playing);playing=0;$("play").textContent="Lire"}
+ function jump(item,reveal=false){
+   stop();chosen=item;t=item.t;agent=item.agent||agent;
+   if(reveal){$("query").value="";$("filter").value=0;filterList();centerChoice()}
+   paint();
+ }
+ function seek(time){
+   t=Math.max(0,Math.min(max,time));
+   const previous=chosen;chosen=atTime(t);
+   agent=chosen.agent||items.findLast(x=>x.t<=t&&x.agent)?.agent||1;
+   if(chosen!==previous)centerChoice();
+   paint();
+ }
+ function step(sign){
+   stop();
+   const cp=sign>0?checkpoints.find(x=>x.t_ms>t):checkpoints.findLast(x=>x.t_ms<t);
+   if(cp)seek(cp.t_ms);
+ }
+ $("play").onclick=()=>{
+   if(playing){stop();return}
+   if(t===max)seek(0);
+   let last=performance.now(),cursor=t;
+   function advance(now){
+     cursor+=Math.max(0,now-last)*Number($("rate").value);last=now;
+     const ms=Math.min(max,Math.floor(cursor));if(ms!==t)seek(ms);
+     if(ms===max)stop();else playing=requestAnimationFrame(advance);
+   }
+   $("play").textContent="Pause";playing=requestAnimationFrame(advance);
+ };
+ $("query").oninput=filterList;$("filter").onchange=filterList;
+ $("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+ scrub.oninput=()=>{stop();seek(Number(scrub.value))};
+ for(const b of document.querySelectorAll("[data-agent]"))b.onclick=()=>{stop();agent=Number(b.dataset.agent);paint()};
+ document.addEventListener("keydown",event=>{
+   if(event.ctrlKey||event.metaKey||event.altKey)return;
+   const q=$("query"),key=event.key;
+   if(event.target===q){
+     if(key==="Enter"&&rows.length){jump(rows[0].item);rows[0].b.focus()}
+     if(key==="Escape"){q.value="";filterList()}
+     return;
+   }
+   if(key==="/"){event.preventDefault();q.focus();q.select();return}
+   if(event.target.tagName==="SELECT")return;
+   if(key==="ArrowRight"||key==="ArrowLeft"){event.preventDefault();step(key==="ArrowRight"?1:-1)}
+ });
+ filterList();paint();$("workspace").hidden=false;centerChoice();
+ window.addEventListener("resize",centerChoice);
+}
+try{openLab(JSON.parse(document.getElementById("fixture").textContent))}
+catch(error){document.getElementById("workspace").hidden=true;document.getElementById("failure").hidden=false}
+</script>
+</body></html>

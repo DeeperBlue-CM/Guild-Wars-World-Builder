@@ -1,0 +1,69 @@
+{
+  "origin": "Public offline verification checklist",
+  "tasks": [
+    {
+      "id": "M0-SCOPE",
+      "title": "Confirm the scope of a local test",
+      "needs": [],
+      "docs": [
+        "verification.md"
+      ],
+      "accept": "Use synthetic data and keep private recordings outside version control."
+    },
+    {
+      "id": "M0-DATA",
+      "title": "Check unknown and sensitive fields",
+      "needs": [
+        "M0-SCOPE"
+      ],
+      "docs": [
+        "verification.md"
+      ],
+      "accept": "Preserve unknown values and exclude account data, private labels and host identifiers."
+    },
+    {
+      "id": "M0-GATE",
+      "title": "Check the offline build",
+      "needs": [
+        "M0-DATA"
+      ],
+      "docs": [
+        "verification.md"
+      ],
+      "accept": "Build the workspace from the lock file and run the Rust and Python tests."
+    },
+    {
+      "id": "M1-FIXTURE",
+      "title": "Generate synthetic visits",
+      "needs": [
+        "M0-GATE"
+      ],
+      "docs": [
+        "verification.md"
+      ],
+      "accept": "Produce the rich demo atlas and validate its visit files."
+    },
+    {
+      "id": "M2-ARCHIVE",
+      "title": "Verify replay and recovery",
+      "needs": [
+        "M1-FIXTURE"
+      ],
+      "docs": [
+        "verification.md"
+      ],
+      "accept": "Check that replay preserves events and a missing segment cannot silently change later observations."
+    },
+    {
+      "id": "M3-UX",
+      "title": "Exercise the offline interfaces",
+      "needs": [
+        "M2-ARCHIVE"
+      ],
+      "docs": [
+        "verification.md"
+      ],
+      "accept": "Check keyboard navigation, profile revisions and condition changes at multiple viewport widths."
+    }
+  ]
+}

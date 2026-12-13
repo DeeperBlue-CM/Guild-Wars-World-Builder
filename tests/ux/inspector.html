@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GWWB · Inspection des observations</title>
+<style>
+  :root { color-scheme:dark; --ink:#f1f5f6; --muted:#a8b8c2; --border:#344650; --accent:#82e2ce; --warn:#ffcc87 }
+  * { box-sizing:border-box }
+  body { margin:0; background:#0d141a; color:var(--ink); font:16px/1.5 "Segoe UI",sans-serif }
+  main { width:min(1220px,94%); margin:4vh auto }
+  header, .row, footer { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap }
+  header { padding-bottom:18px; border-bottom:1px solid var(--border) }
+  b, time, dd { font-family:Consolas,monospace }
+  b { color:var(--accent); letter-spacing:.12em }
+  small,dt,footer,header { color:var(--muted); font-size:.91rem }
+  h1 { font-size:clamp(1.4rem,3vw,2rem); margin:0; line-height:1.2; letter-spacing:-.03em }
+  .row { margin:26px 0 20px }
+  label { cursor:pointer; padding:7px 0 }
+  input { width:18px; height:18px; vertical-align:middle; margin:0 6px 2px 0; accent-color:var(--accent) }
+  section { display:grid; grid-template-columns: minmax(0,1fr) minmax(305px,31%); border:1px solid var(--border);
+    border-radius:12px; overflow:hidden; background:#15212a }
+  figure { position:relative; margin:0; min-height:400px; background:#12212a; isolation:isolate;
+    container-type:size; overflow:hidden }
+  .plane { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:max(100cqw, calc(100cqh * 760 / 430)); aspect-ratio:760/430 }
+  svg { position:absolute; width:100%; height:100%; z-index:-1 }
+  figcaption, .scale { position:absolute; left:18px; font:14px Consolas,monospace; color:#c1d4de }
+  figcaption { top:18px } .scale { bottom:18px }
+  button { font:600 1rem "Segoe UI",sans-serif; color:var(--ink); background:#101a22;
+    border:1px solid #76929d; border-radius:7px; padding:11px 15px; cursor:pointer }
+  button:hover { background:#25404a }
+  :focus-visible { outline:3px solid white; outline-offset:4px }
+  figure button { position:absolute; transform:translate(-50%,-50%); white-space:nowrap; box-shadow:0 4px 14px #0005 }
+  button[aria-pressed=true] { color:#081c1d; background:var(--accent); border-color:var(--accent) }
+  #known { left:34%; top:34% } #unknown { left:64%; top:65%; border-style:dashed }
+  aside { min-width:0; padding:24px; border-left:1px solid var(--border) }
+  h2 { font-size:1.4rem; margin:.4rem 0 0 }
+  dl { margin-bottom:0 }
+  dt { margin-top:14px } dd { margin:3px 0 0; overflow-wrap:anywhere }
+  footer { margin-top:18px } strong { color:var(--warn) }
+  @media(max-width:760px) {
+    section { grid-template-columns:1fr } figure { min-height:295px }
+    aside { border:0; border-top:1px solid var(--border); padding:18px }
+    main { margin:18px auto } .row { margin:16px 0 }
+  }
+</style>
+<main>
+  <header><b>◇ GWWB</b><span>Étude UX · Données synthétiques</span><time>00:00:01</time></header>
+  <div class="row">
+    <h1>Observations de terrain</h1>
+    <label><input id="filter" type="checkbox">Inconnus uniquement</label>
+  </div>
+  <section aria-label="Inspection">
+    <figure>
+      <figcaption>PLAN 02 / REPÈRE FICTIF</figcaption>
+      <div class="plane">
+      <svg viewBox="0 0 760 430" aria-hidden="true">
+        <defs>
+          <pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse">
+            <path d="M38 0H0V38" fill="none" stroke="#688b9b" opacity=".23"/>
+          </pattern>
+          <path id="hill" d="M-170 8Q-142-72-90-99T28-86Q150-128 158-32T67 76Q10 116-42 84T-170 8Z"/>
+          <g id="relief" stroke="#7ab5a4" stroke-width="1.25" fill="none" opacity=".32">
+            <use href="#hill"/><use href="#hill" transform="scale(.82)"/>
+            <use href="#hill" transform="scale(.64)"/><use href="#hill" transform="scale(.46)"/>
+            <use href="#hill" transform="scale(.28)"/>
+          </g>
+        </defs>
+        <use href="#relief" transform="translate(145 160) rotate(-30) scale(1.75)"/>
+        <use href="#relief" transform="translate(635 310) rotate(-28) scale(1.6)"/>
+        <path d="M80 480C170 258 366 362 379 201S570 159 661-40" fill="none" stroke="#24516b" stroke-width="21"/>
+        <rect width="100%" height="100%" fill="url(#grid)"/>
+      </svg>
+      <button id="known" aria-pressed="true">● PNJ 07</button>
+      <button id="unknown" aria-pressed="false">? Inconnu 42</button>
+      </div>
+      <span class="scale" id="count">2 entités</span>
+    </figure>
+    <aside aria-live="polite">
+      <small>INSPECTEUR / OBSERVÉ</small>
+      <h2 id="entity">PNJ 07</h2>
+      <dl>
+        <dt>Événement</dt><dd>Première observation</dd>
+        <dt>Source · segment / index</dt><dd id="ref"></dd>
+        <dt>Identifiant de suivi</dt><dd id="track"></dd>
+        <dt>Altitude Z</dt><dd id="z"></dd>
+      </dl>
+    </aside>
+  </section>
+  <footer>
+    <span><strong>▧ Lacune de 00:00:02 à 00:00:05</strong> · Aucune position interpolée</span>
+    <button id="reset">Réinitialiser</button>
+  </footer>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const items = {
+    known: { name: 'PNJ 07', index: 1, track: 'fixture-track-2', z: 0 },
+    unknown: { name: 'Inconnu 42', index: 0, track: 'fixture-track-1', z: null }
+  };
+  function select(id) {
+    const item = items[id];
+    for (const key of Object.keys(items)) byId(key).setAttribute('aria-pressed', String(key === id));
+    byId('entity').textContent = item.name;
+    byId('ref').textContent = 'fixture-seg / ' + item.index;
+    byId('track').textContent = item.track;
+    byId('z').textContent = item.z ?? 'Inconnue';
+  }
+  function filter() {
+    const onlyUnknown = byId('filter').checked;
+    byId('known').hidden = onlyUnknown;
+    byId('count').textContent = onlyUnknown ? '1 entité' : '2 entités';
+    if (onlyUnknown) select('unknown');
+  }
+  for (const key of Object.keys(items)) byId(key).onclick = () => select(key);
+  byId('filter').onchange = filter;
+  byId('reset').onclick = () => {
+    byId('filter').checked = false;
+    filter();
+    select('known');
+  };
+  select('known');
+</script>
+</html>
