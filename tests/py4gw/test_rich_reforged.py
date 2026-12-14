@@ -159,7 +159,7 @@ class RichReforgedTests(unittest.TestCase):
         self.source.begin()
         self.assertEqual(self.source.capture("enemy", 0)["entities"][0]["local_id"], 1)
 
-    def test_mixed_npc_list_requires_positive_evidence(self):
+    def test_silent_npc_tracks_survive_opening_and_closing_a_dialogue(self):
         self.people[A] = living(A, 6)
         self.people[B] = living(B, 6, has_quest=True)
         self.arrays.GetNPCMinipetArray = lambda: [A, B]
@@ -169,15 +169,40 @@ class RichReforgedTests(unittest.TestCase):
         self.arrays.GetAllyArray = lambda: [A+1, A+3]
         self.arrays.GetNeutralArray = lambda: [A+2]
         frame = self.source.capture("npc", 0)
-        self.assertEqual([e["state"]["allegiance"] for e in frame["entities"]], [1, 2, 6])
+        self.assertEqual([e["state"]["allegiance"] for e in frame["entities"]], [6, 1, 2, 6])
+        self.assertFalse(frame["interactions"])
+        self.assertIn("Alliés 1 · Neutres 1 · PNJ ou miniatures 2", self.source.profile_summary)
         self.assertIn("minipet_ambiguous", self.source.capabilities()["risks"])
         self.assertIn("miniatures", self.source.capability_warning)
         self.dialogs.get_active_dialog.return_value = dialogue(A)
         frame = self.source.capture("npc", 500)
         self.assertEqual([e["local_id"] for e in frame["entities"]], [1, 2, 3, 4])
-        self.assertEqual(frame["interactions"][0]["subject"], 4)
+        self.assertEqual(frame["interactions"][0]["subject"], 1)
         self.dialogs.get_active_dialog.return_value = None
-        self.assertEqual(len(self.source.capture("npc", 1000)["entities"]), 3)
+        self.people[B].has_quest = False
+        last = self.source.capture("npc", 1000)
+        self.assertEqual([e["local_id"] for e in last["entities"]], [1, 2, 3, 4])
+        self.assertTrue(all(e["change"] is None for e in last["entities"]))
+        self.assertFalse(last["interactions"])
+
+    def test_silent_mixed_group_preserves_privacy_and_missing_list_uncertainty(self):
+        self.people[A] = living(A, 6, has_quest=False, owner=B)
+        self.arrays.GetNPCMinipetArray = lambda: [A, A, B]
+        self.arrays.GetNeutralArray = lambda: []
+        self.dialogs.get_active_dialog.side_effect = ValueError("PRIVATE")
+        for i, overrides in enumerate((dict(login_number=1), dict(is_player=True),
+                dict(is_npc=False), dict(agent_model_type=0x3000), dict(login_number=None),
+                dict(login_number=False), dict(allegiance=3), dict(agent_id=A))):
+            self.people[B] = living(B, **dict({"allegiance":6}, **overrides))
+            frame = self.source.capture("npc", i * 500)
+            entry, = frame["entities"]
+            self.assertEqual(entry["local_id"], 1)
+            self.assertIsNone(entry["state"]["owner"])
+            self.assertIn("Alliés ? · Neutres 0 · PNJ ou miniatures 1", self.source.profile_summary)
+            for value in ("PRIVATE", str(A), str(B)):
+                self.assertNotIn(value, json.dumps(frame))
+        self.source.begin()
+        self.assertEqual(self.source.profile_summary, "")
 
     def test_opening_only_deduplicated_and_never_promoted_to_choice(self):
         self.dialogs.get_active_dialog.return_value = dialogue(A)

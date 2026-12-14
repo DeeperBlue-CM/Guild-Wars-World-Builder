@@ -34,7 +34,7 @@ Exemple pour le pilote individuel avec un plan dans `%LOCALAPPDATA%/GWWB/plans/p
 {"source":"py4gw-reforged","team_folder":null,"quest_ids":[]}
 ```
 
-Le carnet lit les listes Reforged disponibles. Il écarte les joueurs et les entrées ambiguës de la liste commune aux PNJ et aux miniatures. Des PNJ silencieux peuvent manquer. Le profil conserve les professions et le niveau à la première vue, puis leurs changements lors des contrôles périodiques ou déclenchés.
+Le carnet écarte les joueurs. En visite PNJ, il relève les alliés non joueurs (1), les neutres (2) et le groupe commun aux PNJ et aux miniatures (6), même sans quête et sans dialogue. Le groupe 6 peut inclure des miniatures. Les ennemis (3) ont leur propre visite. Le compteur indique les présences retenues au dernier relevé. Un point d’interrogation signale une liste indisponible. Les anciennes visites ne permettent pas de reconstituer les présences écartées. Le profil conserve les professions et le niveau à la première vue, puis leurs changements lors des contrôles périodiques ou déclenchés.
 
 **Noms** · Les visites conservent uniquement des références numériques simples de la table de textes. Les noms composés et les sources ambiguës restent inconnus. Pour rechercher des libellés locaux dans le journal, ajouter `"local_names": true` aux réglages Reforged. Générer l’atlas sur le même poste avant de fermer le carnet. Le cache contient au plus 32 visites nommées de la session et 4 096 références par visite. Un libellé contradictoire est masqué. Garder le HTML privé. Une nouvelle génération après redémarrage peut ne montrer que les numéros.
 

@@ -10,6 +10,7 @@ from .rich_validation import validate_frame
 
 _FLAGS = {key: "is_" + key for key in FLAGS}
 _FLAGS.update(deep_wound="is_deep_wounded", weapon_spell="is_weapon_spelled")
+EXTRA_NPC_GROUPS = ((1, "GetAllyArray"), (2, "GetNeutralArray"))
 
 
 def _field(record, name):
@@ -89,6 +90,7 @@ class RichReforged(Reforged):
         self._last_dialogue = None
         self._quest_states = {}
         self._category = None
+        self._npc_counts = None
         self._failed = False
         self.conditions.begin()
         self._labels = {}
@@ -124,6 +126,10 @@ class RichReforged(Reforged):
             return ""
         report = (f"Réf. de nom · {len(self._seen_names)}   Emplacements vus · {len(self._seen_slots)}/9"
                   f"   Conditions attestées · {len(self._seen_conditions)}/6")
+        if self._npc_counts is not None:
+            counts = self._npc_counts
+            report = (f"Dernier relevé · Alliés {counts.get(1, '?')} · Neutres {counts.get(2, '?')}"
+                      f" · PNJ ou miniatures {counts[6]}\n" + report)
         if "incompatible" in self._layouts:
             report += "   Structure d’équipement incompatible, lecture séparée des mains si disponible."
         return report
@@ -142,7 +148,7 @@ class RichReforged(Reforged):
         if self._status.get("availability") == "empty":
             return "Liste vide. Visibilité inconnue."
         if "minipet_ambiguous" in self._risks:
-            return "PNJ ou miniatures indéterminés écartés. " + self.events.diagnostic
+            return "Py4GW regroupe PNJ et miniatures. " + self.events.diagnostic
         return "Fraîcheur inconnue. " + self.events.diagnostic
 
     def _candidates_by_allegiance(self, category):
@@ -153,11 +159,12 @@ class RichReforged(Reforged):
         ids, _ = self._candidates(category)
         groups = [(3 if category == "enemy" else 6, ids)]
         if category == "npc":
-            for allegiance, name in ((1, "GetAllyArray"), (2, "GetNeutralArray")):
+            for allegiance, name in EXTRA_NPC_GROUPS:
                 getter = _field(self.arrays, name)
                 if callable(getter):
                     groups.append((allegiance, getter()))
         candidates = {}
+        self._npc_counts = {key: 0 for key, _ in groups} if category == "npc" else None
         for allegiance, group in groups:
             require(type(group) in (tuple, list))
             for native in group:
@@ -169,7 +176,7 @@ class RichReforged(Reforged):
             self._status["capacity"] = "possibly_full"
         return candidates
 
-    def _rows(self, candidates, dialogue):
+    def _rows(self, candidates):
         rows, records = [], {}
         for native, allegiance in candidates.items():
             agent = self.agents.GetAgentByID(native)
@@ -178,10 +185,8 @@ class RichReforged(Reforged):
             living = self.agents.GetLivingAgentByID(native)
             if not _eligible(agent, living, native, allegiance):
                 continue
-            if allegiance == 6 and not (_field(living, "has_quest") is True
-                                        or (dialogue is not None and dialogue[0] == native)):
-                self._risks.add("minipet_ambiguous")
-                continue
+            # Group 6 is mixed. Keep its original allegiance for replay, including
+            # silent non-players. Dialogues are events, never a presence filter.
             pos, velocity = _field(agent, "pos"), _field(agent, "velocity")
             x, y = _number(_field(pos, "x")), _number(_field(pos, "y"))
             if x is None or y is None:
@@ -201,6 +206,10 @@ class RichReforged(Reforged):
             row.update({name: _field(living, attr) for name, attr in _FLAGS.items()})
             row.update(self.conditions.observe(native, living))
             rows.append(row)
+            if self._npc_counts is not None:
+                self._npc_counts[allegiance] += 1
+                if allegiance == 6:
+                    self._risks.add("minipet_ambiguous")
             records[native] = agent, living, model
         return rows, records
 
@@ -240,7 +249,7 @@ class RichReforged(Reforged):
         try:
             candidates = self._candidates_by_allegiance(category)
             dialogue = _dialogue(self.dialogs)
-            rows, records = self._rows(candidates, dialogue)
+            rows, records = self._rows(candidates)
             before = self._book.references()
             frame = self._book.observe(t_ms, rows, lambda key: self._profile(key, records[key][1]))
             for native, (agent, living, model) in records.items():

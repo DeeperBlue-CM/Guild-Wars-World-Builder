@@ -87,6 +87,25 @@ class ReforgedWidgetTests(_PackagedVisit):
     def setUp(self):
         self.open_widget()
 
+    def test_silent_npc_without_quest_survives_deposit_and_atlas(self):
+        self.npc.has_quest = False
+        self.host.Dialog.get_active_dialog = lambda: None
+        for tick in (501, 1001, 1501):
+            self.ms = self.wall = tick
+            self.entry.update()
+        self.act("stop")
+        self.act("atlas")
+        page = (self.c.directory / "Atlas.html").read_text(encoding="utf-8")
+        data = page.split('<script id="data" type="application/json">')[1].split("</script>")[0]
+        visit, = json.loads(data)["visits"]
+        self.assertEqual(len(visit["rich"]), 4)
+        for frame in visit["rich"]:
+            entry, = frame["entities"]
+            self.assertEqual((entry["local_id"], entry["state"]["allegiance"]), (1, 6))
+        self.assertEqual([len(x["interactions"]) for x in visit["rich"]], [1, 0, 0, 0])
+        for value in ("PRIVATE", str(A), str(B)):
+            self.assertNotIn(value, data)
+
     def test_from_host_to_atlas_and_rust(self):
         self.ms = self.wall = 501
         impact = (ORIGIN + 250, 30, A, 0, 0, -0.1)
