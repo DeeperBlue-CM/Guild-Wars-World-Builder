@@ -96,7 +96,8 @@ class WidgetTests(unittest.TestCase):
             spec.loader.exec_module(entry)
             self.assertIsNone(entry._app)
             entry.on_enable()
-            app = entry._app
+            self.assertIsNotNone(entry._app)
+            app = entry._app.open_legacy()
             self.assertIsNotNone(app)
             try:
                 app.controller.clock = lambda: 100.0
@@ -116,7 +117,8 @@ class WidgetTests(unittest.TestCase):
                 settle(app)
                 self.assertEqual(app.snapshot["jobs"][JOB], "submitted")
                 self.assertIn("Fixture Town", " ".join(ui.lines))
-                self.assertEqual(ui.windows, ["begin", "end"] * 3)
+                # World Recorder window, then the legacy notebook window, on each draw.
+                self.assertEqual(ui.windows, ["begin", "end"] * 6)
             finally:
                 entry.on_disable()
         path, = (self.team / "py4gw-reforged").glob("*.json")

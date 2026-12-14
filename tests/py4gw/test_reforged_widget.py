@@ -63,7 +63,8 @@ class _PackagedVisit(unittest.TestCase):
         self.entry = load("reforged_zip", Path(temp.name) / "Widgets/WorldBuilder/GWWB.py")
         self.entry.on_enable()
         self.addCleanup(self.entry.on_disable)
-        self.c = self.entry._app.controller
+        self.app = self.entry._app.open_legacy()
+        self.c = self.app.controller
         self.c.clock = lambda: self.wall / 1000
         self.drain()
         self.act("claim", JOB)
@@ -77,10 +78,10 @@ class _PackagedVisit(unittest.TestCase):
             self.entry.update()
 
     def act(self, action, job=None):
-        self.entry._app.actions.append((action, job))
+        self.app.actions.append((action, job))
         self.entry.update()
         self.drain()
-        self.assertFalse(self.entry._app.snapshot["error"], self.c.message)
+        self.assertFalse(self.app.snapshot["error"], self.c.message)
 
 
 class ReforgedWidgetTests(_PackagedVisit):

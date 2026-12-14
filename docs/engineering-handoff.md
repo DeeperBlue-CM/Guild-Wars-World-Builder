@@ -16,6 +16,30 @@ GWWB records evidence about the Guild Wars world. The contributor runs a Python 
 
 Only aggregate observations are reported here. The private visits and generated HTML are deliberately absent. Use the synthetic tests below for repeatable comparisons.
 
+## World Recorder · current state
+
+The widget entry now opens the World Recorder. The legacy notebook below opens only from **Details → Legacy visit plans** and keeps its own files, so existing plans, claims and pending deposits are untouched.
+
+| Evidence | Result | Limit |
+| --- | --- | --- |
+| Synthetic fixture SYN-WORLD-01 | One recording holds self, hero, henchman, NPC, enemy, spirit, chest and item tracks across a loading break and a map change. The unrelated player never reaches a file. A missing health value stays unknown. Two equal damage events stay two events. | Invented data. |
+| Host double for Reforged (SYN-WORLD-REFORGED-01) | Party roles, mercenary heroes, the 300-entry cap (flagged as a risk), a loading break with a map change, a failing source and event binding are handled. No string reaches a session file. | A double built from the declared API, not the live host. |
+| Pipeline benchmarks | 2.4 ms per sample for 60 agents and 12 ms for 300 on 32-bit Python 3.13, before host reads. See [benchmarks](benchmarks.md). | Host read time unmeasured. |
+| In game | Not run yet. Follow [the field test](field-test-world-recorder.md). | |
+
+Trace a recording through the source, under [gwwb_world](../tools/py4gw/WorldBuilder/gwwb_world/):
+
+| Step | Where to read | Invariant to preserve |
+| --- | --- | --- |
+| 1. Enable | `GWWB.py` (drops cached `_gwwb_world.*` modules, then `create_app`) → `world_app.WorldApp` | Live source by default inside the host. Simulation is an explicit, remembered choice in `recorder.json`. Nothing records before **Start Recording**. |
+| 2. Draw | `world_view.WorldView` | Pure function of the state dict. Unknown is a dash, never 0. No paths in the main view. |
+| 3. Sample | `world_recorder.WorldRecorder.tick` → `world_reforged.ReforgedWorld.capture` | Location checked before and after each sample. Loading, map change, instance reset, clock reversal, a gap over three intervals and a source error each close the span with a reason. Other players are skipped before anything is stored. |
+| 4. Identity | `world_book.WorldBook` | Session-unique track ids, never reused. A return after leaving is a new track. Profiles recheck every 30 s or on signal change. |
+| 5. Encode | `world_delta.SessionCodec` | Every frame is validated, then decoded back and compared before it is written. |
+| 6. Persist | `world_recorder.SessionWriter`, `world_store.SessionJournal` | Bounded queue, one worker, group commit with fsync, hash-chained journal, content-addressed segments and a sealed manifest. A full queue or disk error stops the recording and keeps the verified part as partial. |
+| 7. Recover | `world_store.recover` on open | A journal left by a crash becomes a partial session. A journal that cannot be read is renamed `.damaged` and never deleted. |
+| 8. Read offline | `world_store.load_session`, [session_report.py](../tools/py4gw/session_report.py), Rust `session` reader | Readers recompute the summary and reject any mismatch. |
+
 ## Trace a visit through the source
 
 Paths in this section start at [WorldBuilder](../tools/py4gw/WorldBuilder/). The Python modules below the entry point live in [gwwb_world](../tools/py4gw/WorldBuilder/gwwb_world/).
@@ -62,9 +86,9 @@ Check aggregate counts before reading anything else. Preserve the original journ
 | Symptom | Current understanding | Next check |
 | --- | --- | --- |
 | Host or widget missing | Launch protection warnings and Python environment problems occurred on one Windows setup. A later successful load does not resolve a security warning. | Keep protections enabled. Check vendor provenance, host version, Python architecture and widget discovery separately. No launcher or DLL is certified by this project. |
-| Simulation despite valid settings | A standalone interpreter saw the real plan while the host opened the demo. Exact cause unresolved. Earlier generic `plan_error` hid multiple failure modes. | Compare the local state marker before and after an idle disable/enable. Reproduce in a temporary profile with missing, malformed and inaccessible files. |
+| Simulation despite valid settings | Legacy notebook: without `settings.json` it always opens the demo board, and **Ouvrir mon plan réel** is not remembered. The pilot machine had no `settings.json`, which fits the symptom; not reproduced in the host. The World Recorder opens the live source by default and remembers an explicit simulation choice. | In the field test, check that no `[SIM]` line shows at step 1. |
 | Mode unavailable | `widget-status.json` records a fixed code. Success states include `py4gw-reforged`, `real_manual` and `real_pilot`. Failure codes combine a stage and kind, e.g. `plan_access` or `host_import`. | Check marker freshness. It is best-effort and proves startup only. Inspect `_STAGES` and `create`. Never log raw host exceptions. |
-| Old behavior after updating | Reforged can cache child modules across toggles. The bootstrap refreshes the old rich provider when its group marker is absent. | Test both cold start and an idle toggle on the packaged widget. Avoid assuming every submodule was reloaded. |
+| Old behavior after updating | Reforged can cache child modules across toggles. `GWWB.py` now removes every cached `_gwwb_world.*` module before loading, only while no app is open. | Test both cold start and an idle toggle on the packaged widget in the host. |
 | Silent agents disappear | The earlier group 6 filter required a quest or active dialogue. It now retains eligible non-players and preserves the mixed group. | Read the last-sample counters. Groups 1, 2, 3 and 6 mean ally, neutral, enemy and NPC/miniature. A mixed record alone cannot prove noncombatant status. |
 | Names, equipment or conditions missing | A numeric reference can lack a display label. Reviewed equipment layouts disagreed at 19 vs 16 bytes, so the incompatible table is skipped. Separate hand lookups may work. Six indirect conditions need corroborating effect evidence. | Recheck declarations for each host version. Test blindness, burning, disease, cracked armor, dazed and weakness individually. Keep unsupported fields unknown. |
 | Empty action window | The host queue may be absent, disabled, saturated or read elsewhere. The adapter only peeks. Events involving unstable or excluded subjects can be lost. | Compare timing and risk flags with an independently annotated authorized test. No observed action does not prove inactivity. |

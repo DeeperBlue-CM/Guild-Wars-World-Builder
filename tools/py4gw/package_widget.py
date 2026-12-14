@@ -19,6 +19,9 @@ FILES = (
     "gwwb_world/atlas.py", "gwwb_world/analysis.py", "gwwb_world/gwmb.py", "gwwb_world/map_layers.py",
     "gwwb_world/kryta_export.py", "gwwb_world/atlas_ui/atlas.html",
     "gwwb_world/atlas_ui/atlas.css", "gwwb_world/atlas_ui/atlas.js", "gwwb_world/atlas_ui/review.js",
+    "gwwb_world/world_schema.py", "gwwb_world/world_delta.py", "gwwb_world/world_store.py",
+    "gwwb_world/world_book.py", "gwwb_world/world_recorder.py", "gwwb_world/world_reforged.py",
+    "gwwb_world/world_synthetic.py", "gwwb_world/world_app.py", "gwwb_world/world_view.py",
 )
 
 

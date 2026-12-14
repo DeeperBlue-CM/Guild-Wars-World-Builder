@@ -6,10 +6,23 @@ Use Python 3.13 or 3.14 and Rust 1.89 or newer. From the repository root, popula
 cargo test --workspace --locked --offline
 cargo run --locked --offline -- check
 python -B -m unittest discover -s tests/py4gw
+python -B -m unittest discover -s tests/dataset
 python -B tools/py4gw/rich_demo.py
 ```
 
 The test suite includes checks that call Cargo from Python. The demo prints the path to an HTML file under `.local/`. Open it and inspect map 16. The neighboring `synthetic` folder contains the visit manifests and their segments. Pass a visit JSON path to `cargo run --locked --offline -- visit PATH` to validate it. Keep the segment files alongside the manifest.
+
+## World Recorder sessions
+
+```sh
+python -B tools/py4gw/world_demo.py
+python -B tools/py4gw/session_report.py <printed manifest path>
+cargo run --locked --offline -- session <printed manifest path>
+python -B tools/py4gw/coverage_map.py <printed manifest path>
+python -B tools/py4gw/benchmark_world.py --agents 60 150 --rates 2 10 --seconds 20
+```
+
+The demo records SYN-WORLD-01 into `.local/world-demo` without a game. The report prints aggregate counts only. The Rust `session` command is an independent reader; add `--allow-partial` for an incomplete recording. The coverage map writes a summary and an HTML page under `.local/coverage/`. The benchmark measures GWWB's own cost per sample; see [benchmarks](../benchmarks.md) for how to read it. To check the view against the host's declared PyImGui functions, set `GWWB_PYIMGUI_STUBS` to the host's `stubs/PyImGui.pyi` before running the tests.
 
 ## Windows browser checks
 

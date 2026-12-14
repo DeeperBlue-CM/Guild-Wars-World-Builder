@@ -1,0 +1,300 @@
+"""English World Recorder view. Pure rendering of WorldRecorder.state().
+
+The host supplies PyImGui as ``ui``. draw() returns at most one action tuple;
+the widget runs it later from the host update loop, never during rendering.
+Only the Details toggle is kept here, as presentation state.
+"""
+
+import math
+
+_TEAL = (0.43, 0.90, 0.80, 1.0)
+_GOLD = (1.0, 0.81, 0.43, 1.0)
+_RED = (1.0, 0.54, 0.50, 1.0)
+_BLUE = (0.62, 0.80, 1.0, 1.0)
+
+UNKNOWN = "—"
+TITLE = "GWWB — World Recorder##gwwb-world-recorder"
+
+# Layout estimate for wrapping. Deliberately generous so rows break early
+# rather than overflow: ~8 px per glyph, button frame padding, item spacing.
+_CHAR_PX = 8.0
+_BUTTON_PAD_PX = 12.0
+_GAP_PX = 8.0
+
+# Groups of WorldRecorder track kinds shown in the main view, in order.
+GROUPS = (
+    ("NPCs or minipets", ("npc_minipet",)),
+    ("Enemies", ("enemy",)),
+    ("Allies", ("ally", "neutral")),
+    ("Summons", ("spirit_pet", "minion")),
+    ("Objects", ("gadget", "item")),
+)
+KINDS = ("self", "ally", "neutral", "enemy", "spirit_pet", "minion", "npc_minipet", "gadget", "item")
+
+DEFAULT_HINT = ("What was already saved stays on this computer. Check free disk space, "
+                "then press Start Recording to try again. An unfinished recording is "
+                "recovered automatically the next time the widget starts.")
+
+
+# Defensive readers: a missing or malformed value is unknown, never zero. ----
+
+def _count(value):
+    return value if type(value) is int and value >= 0 else None
+
+
+def _number(value):
+    if type(value) in (int, float) and math.isfinite(value) and value >= 0:
+        return value
+    return None
+
+
+def _text(value, limit=512):
+    if type(value) is str and value.strip() and value.isprintable() and len(value) <= limit:
+        return value.strip()
+    return None
+
+
+def _fmt(value):
+    return UNKNOWN if value is None else f"{value:,}"
+
+
+def _ms(value):
+    value = _number(value)
+    return UNKNOWN if value is None else f"{value:,.1f} ms"
+
+
+def _clock(ms):
+    ms = _count(ms)
+    if ms is None:
+        return None
+    minutes, seconds = divmod(ms // 1000, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes:02d}:{seconds:02d}"
+
+
+def map_label(state):
+    name = _text(state.get("map_name"), 128)
+    if name:
+        return name
+    map_id = _count(state.get("current_map"))
+    return f"Map {map_id}" if map_id is not None else "Map unknown"
+
+
+def group_counts(visible, sampled=None):
+    """Counts from the last sample, or None per group when there is no sample.
+
+    An empty dict means no sample in the current span: unknown, not zero, unless
+    the recorder states sampled=True (a real sample that saw nothing). Once a
+    sample exists every kind was counted, so an absent kind is a true zero.
+    """
+    if type(visible) is not dict or not (visible or sampled is True):
+        return [(label, None) for label, _ in GROUPS]
+    result = []
+    for label, kinds in GROUPS:
+        values = [visible.get(kind, 0) for kind in kinds]
+        values = [_count(v) for v in values]
+        result.append((label, None if None in values else sum(values)))
+    return result
+
+
+def coverage_label(coverage):
+    """A share is shown only with an explicit, consistent denominator."""
+    if type(coverage) is dict:
+        covered, total = _count(coverage.get("covered")), _count(coverage.get("total"))
+        unit = _text(coverage.get("unit"), 24) or "cells"
+        if covered is not None and total and covered <= total:
+            return f"Coverage {covered:,} of {total:,} {unit} ({covered * 100 // total}%)"
+    return "Coverage unknown"
+
+
+def status(state):
+    """(key, marker, label, color). Markers keep the state legible without color."""
+    if state.get("saving") is True:
+        return "saving", "[...]", "Saving…", _GOLD
+    if state.get("recording") is True:
+        clock = _clock(state.get("elapsed_ms"))
+        return "recording", "[REC]", "Recording " + clock if clock else "Recording", _TEAL
+    if state.get("error") is True:
+        saved = state.get("last_saved")
+        partial = type(saved) is dict and saved.get("status") == "partial"
+        message = (_text(state.get("message")) or "").lower()
+        if partial or "incomplete" in message:
+            return "incomplete", "[!]", "Incomplete recording", _RED
+        return "problem", "[!]", "Something went wrong", _RED
+    if state.get("ready") is not True or _count(state.get("current_map")) is None:
+        return "waiting", "[..]", "Waiting for map", _GOLD
+    saved = state.get("last_saved")
+    if type(saved) is dict and saved.get("status") == "complete":
+        return "saved", "[OK]", "Saved locally", _TEAL
+    return "ready", "[ ]", "Ready", _BLUE
+
+
+def _same(a, b):
+    def norm(s):
+        return s.lower().rstrip(".…! ").strip()
+    return norm(a) == norm(b)
+
+
+class _Row:
+    """Flow layout: join items on one line while they fit the available width."""
+
+    def __init__(self, ui, width):
+        self.ui, self.width, self.used = ui, width, None
+
+    def place(self, estimate):
+        if self.used is not None and self.used + _GAP_PX + estimate <= self.width:
+            self.ui.same_line()
+            self.used += _GAP_PX + estimate
+        else:
+            self.used = estimate
+
+
+def _text_px(label):
+    return len(label.split("##")[0]) * _CHAR_PX
+
+
+def _button_px(label):
+    return _text_px(label) + _BUTTON_PAD_PX
+
+
+class WorldView:
+    """Keeps only the Details toggle across frames."""
+
+    def __init__(self):
+        self.show_details = False
+
+    def draw(self, ui, state):
+        state = state if type(state) is dict else {}
+        visible = ui.begin(TITLE)
+        try:
+            if not visible:
+                return None
+            width = self._width(ui)
+            clicked = []
+
+            def button(label, action):
+                if ui.button(label) and not clicked:
+                    clicked.append(action)
+
+            self._header(ui, state)
+            key = status(state)[0]
+            self._body(ui, state, key, width)
+
+            # Primary action, directly under the status and counts.
+            ui.spacing()
+            if key == "saving":
+                ui.text_wrapped("Please keep the game open until saving ends.")
+            elif state.get("recording") is True:
+                button("Stop & Save##stop", ("stop", None))
+            else:
+                button("Start Recording##start", ("start", None))
+
+            row = _Row(ui, width)
+            row.place(_button_px("Coverage Map##coverage"))
+            button("Coverage Map##coverage", ("coverage", None))
+            details = "Hide details##details" if self.show_details else "Details##details"
+            row.place(_button_px(details))
+            if ui.button(details):
+                self.show_details = not self.show_details
+            ui.text(coverage_label(state.get("coverage")))
+
+            if self.show_details:
+                ui.separator()
+                self._details(ui, state, button)
+            return clicked[0] if clicked else None
+        finally:
+            ui.end()
+
+    @staticmethod
+    def _width(ui):
+        try:
+            avail = ui.get_content_region_avail()
+            width = _number(avail[0])
+        except (TypeError, IndexError):
+            width = None
+        return 0.0 if width is None else float(width)
+
+    @staticmethod
+    def _header(ui, state):
+        if state.get("source") == "synthetic":
+            ui.text_colored(_GOLD, "[SIM] Simulation · invented data, not your game")
+        ui.text_wrapped(map_label(state))
+        _, marker, label, color = status(state)
+        ui.text_colored(color, f"{marker} {label}")
+
+    def _body(self, ui, state, key, width):
+        recording = state.get("recording") is True
+        if key == "waiting":
+            ui.text_wrapped("Recording begins once a map has loaded.")
+        elif recording and (state.get("ready") is not True or _count(state.get("current_map")) is None):
+            ui.text_colored(_GOLD, "[..] Paused while the map loads")
+        if key == "saved":
+            ui.text_wrapped("Kept on this computer. Nothing is uploaded.")
+
+        if state.get("error") is True:
+            message = _text(state.get("message")) or "The last action did not finish."
+            ui.text_colored(_RED, "[!] " + message)
+            ui.text_wrapped(_text(state.get("hint")) or DEFAULT_HINT)
+        elif not recording and key != "saving":
+            message = _text(state.get("message"))
+            if message and not _same(message, status(state)[2]):
+                ui.text_wrapped(message)
+
+        damaged = _count(state.get("damaged"))
+        if damaged:
+            noun = "recording" if damaged == 1 else "recordings"
+            ui.text_colored(_GOLD, f"[!] {damaged} damaged {noun} set aside. See Details.")
+
+        if recording or key == "saving":
+            ui.text("Seen in last sample")
+            row = _Row(ui, width)
+            for label, value in group_counts(state.get("visible"), state.get("sampled")):
+                item = f"{label} {_fmt(value)}"
+                row.place(_text_px(item))
+                ui.text(item)
+            ui.text(f"Events {_fmt(_count(state.get('events')))}")
+        else:
+            ui.text_wrapped("Press Start Recording, play normally, then Stop & Save.")
+
+    @staticmethod
+    def _details(ui, state, button):
+        source = state.get("source")
+        if source == "synthetic":
+            ui.text("Source  Simulation")
+        elif source == "py4gw-reforged":
+            ui.text("Source  Py4GW Reforged")
+        else:
+            ui.text(f"Source  {UNKNOWN}")
+        map_id = _count(state.get("current_map"))
+        ui.text(f"Map ID  {_fmt(map_id)}")
+        interval = _count(state.get("interval_ms"))
+        ui.text(f"Sampling every {_fmt(interval)} ms")
+        ui.text(f"Samples {_fmt(_count(state.get('frames')))}  ·  Tracks {_fmt(_count(state.get('tracks')))}")
+        maps = state.get("maps")
+        visited = len(maps) if type(maps) is list else None
+        ui.text_wrapped(f"Segments {_fmt(_count(state.get('spans')))}  ·  Maps visited {_fmt(visited)}")
+        ui.text_wrapped(f"Rows on disk {_fmt(_count(state.get('durable')))}  ·  "
+                        f"Waiting to save {_fmt(_count(state.get('unsynced')))}")
+        ui.text_wrapped(f"Largest save backlog {_fmt(_count(state.get('peak_queue')))} rows")
+        ui.text_wrapped(f"Slowest sample {_ms(state.get('slowest_sample_ms'))}  ·  "
+                        f"Slowest write {_ms(state.get('slowest_write_ms'))}")
+        ui.text_wrapped(f"Recovered after a crash {_fmt(_count(state.get('recovered')))}  ·  "
+                        f"Damaged, set aside {_fmt(_count(state.get('damaged')))}")
+        ui.text(f"Saved recordings {_fmt(_count(state.get('sessions')))}")
+        saved = state.get("last_saved")
+        if type(saved) is dict and saved.get("status") in ("complete", "partial"):
+            ui.text("Last recording  " + ("complete" if saved["status"] == "complete" else "incomplete"))
+        visible = state.get("visible")
+        if type(visible) is dict and visible:
+            parts = [f"{kind} {_fmt(_count(visible.get(kind, 0)))}" for kind in KINDS]
+            ui.text_wrapped("Last sample by kind  " + ", ".join(parts))
+        else:
+            ui.text_wrapped(f"Last sample by kind  {UNKNOWN}")
+        ui.text_wrapped("Recordings stay in %LOCALAPPDATA%/GWWB/sessions. Nothing is uploaded.")
+        if state.get("recording") is not True and state.get("saving") is not True:
+            ui.spacing()
+            button("Legacy visit plans##legacy", ("legacy", None))
+            if source == "synthetic":
+                button("Leave simulation##mode", ("live", None))
+            else:
+                button("Simulation mode##mode", ("simulation", None))

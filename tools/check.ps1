@@ -13,6 +13,8 @@ try {
     if ($LASTEXITCODE) { throw 'Backlog validation failed' }
     python -B -m unittest discover -s tests/py4gw -v
     if ($LASTEXITCODE) { throw 'Synthetic script or offline replay failed' }
+    python -B -m unittest discover -s tests/dataset -v
+    if ($LASTEXITCODE) { throw 'Dataset prototype checks failed' }
     if ($Atlas) {
         python -B tools/py4gw/package_widget.py
         if ($LASTEXITCODE) { throw 'Cannot build widget ZIP' }
@@ -47,6 +49,8 @@ try {
         if ($LASTEXITCODE) { throw 'Rich visit browser test failed' }
         node tests/ux/reforged.cjs $rich[0]
         if ($LASTEXITCODE) { throw 'Reforged profile browser test failed' }
+        node tests/ux/coverage.cjs
+        if ($LASTEXITCODE) { throw 'Coverage map browser test failed' }
     }
     if ($UX) { & "$PSScriptRoot/ux.ps1" }
 } finally {

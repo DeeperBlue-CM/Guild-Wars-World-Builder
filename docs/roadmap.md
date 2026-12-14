@@ -34,6 +34,17 @@ This is illustrative copy. Counts are synthetic. At rest use **Start Recording**
 | R5 · Community contributions | R4 and sharing review | Two authorized test contributors can merge overlapping coverage once, offline retries are safe and private traces stay local by default. |
 | D1 · Dataset prototype | Synthetic work alongside R1 | [Independent reader and validation report](session-datasets.md). A frozen example is reproducible without opening the game. |
 
+### Status · 14 December 2026
+
+| Work | State | Evidence and what remains |
+| --- | --- | --- |
+| R1 | Done for review | [Capability matrix](host-capabilities.md), fixture SYN-WORLD-01, [ADR 0001](adr/0001-unified-world-session.md). Field semantics need the in-game checklist. |
+| R2 | Implemented, not field tested | `gwwb-session` v1 recorder, Python and Rust readers in agreement, recovery and queue saturation tests, [pipeline benchmarks](benchmarks.md). Host read cost and the [field test](field-test-world-recorder.md) remain. |
+| R3 | Implemented, not rendered in the host | English **GWWB — World Recorder** window, [user guide](world-recorder-ui.md). Real rendering, keyboard and reflow in Py4GW remain. |
+| R4 | Offline prototype | [Exploration mask](exploration-mask.md), coverage map with browser test. Plane mapping, compass range and speed limit need field data; no in-game overlay yet. |
+| R5 | Offline merge only | Deduplicated merge and withdrawal of coverage summaries. No sharing, server or reservation migration. |
+| D1 | Prototype | [D1 extractor](dataset-d1.md) with fixture SYN-RUN-01, byte-identical rebuilds. Needs independent review and real sessions. |
+
 The initial parallel work can be split between a host adapter reviewer, a UI developer, a geometry developer and a dataset developer. One maintainer coordinates the session schema. Review cross-reader compatibility before integration. No change of permissions or live deployment follows from this plan.
 
 ## R1 · Host capabilities and proposed contract

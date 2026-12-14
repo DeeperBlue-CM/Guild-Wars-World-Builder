@@ -44,7 +44,8 @@ class PackageTests(unittest.TestCase):
             entry = load("packaged_widget", folder / "GWWB.py")
             entry.on_enable()
             try:
-                controller = entry._app.controller
+                legacy = entry._app.open_legacy()
+                controller = legacy.controller
                 controller.clock = lambda: 10.0
 
                 def settle():
@@ -52,12 +53,12 @@ class PackageTests(unittest.TestCase):
                         controller.request[1].result(timeout=10)
                         controller._poll()
                     entry.update()
-                    self.assertFalse(entry._app.snapshot["error"])
+                    self.assertFalse(legacy.snapshot["error"])
 
                 def click(key):
                     ui.click = key
                     entry.draw()
-                    self.assertEqual(list(entry._app.actions)[0][0], key.split("-")[0])
+                    self.assertEqual(list(legacy.actions)[0][0], key.split("-")[0])
                     entry.update()
                     settle()
 

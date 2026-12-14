@@ -224,7 +224,8 @@ class RecoveryTests(unittest.TestCase):
         spec.loader.exec_module(entry)
         with patch.dict(os.environ, LOCALAPPDATA=str(self.home)), patch.dict(sys.modules):
             entry.on_enable()
-            app = entry._app
+            world = entry._app
+            app = world.open_legacy()
             c = app.controller
             self.addCleanup(c.close)
             begin(c)
@@ -232,12 +233,13 @@ class RecoveryTests(unittest.TestCase):
                               side_effect=ValueError("PRIVATE_SEED")):
                 c.command("stop")
                 entry.on_disable()
-                self.assertIs(entry._app, app)
+                self.assertIs(entry._app, world)
                 self.assertTrue(app.snapshot["error"])
                 self.assertNotIn("PRIVATE_SEED", app.snapshot["message"])
                 self.assertEqual(app.snapshot["pending"], JOB)
             entry.on_enable()
-            self.assertIs(entry._app, app)
+            self.assertIs(entry._app, world)
+            self.assertIs(world.legacy, app)
             entry.on_disable()
             self.assertIsNone(entry._app)
             restored = create(self.home / "GWWB").controller

@@ -1,6 +1,7 @@
 mod graph;
 mod queue;
 mod replay;
+mod session;
 mod visit;
 
 use std::{env, error::Error, path::Path, process::ExitCode};
@@ -12,6 +13,12 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     match args {
         [cmd, file] if cmd == "visit" => {
             print!("{}", visit::read_path(Path::new(file))?);
+        }
+        [cmd, file] if cmd == "session" && !file.starts_with('-') => {
+            print!("{}", session::read_path(Path::new(file), false)?);
+        }
+        [cmd, flag, file] if cmd == "session" && flag == "--allow-partial" => {
+            print!("{}", session::read_path(Path::new(file), true)?);
         }
         [cmd, file] if cmd == "replay" => {
             let input = std::fs::File::open(file).map_err(|_| "Cannot open synthetic session")?;
@@ -42,7 +49,7 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         }
         _ => {
             return Err(
-                "Usage: gwwb-kit check | focus <ID> | replay <file> | visit <file> | graph \"<question>\"".into(),
+                "Usage: gwwb-kit check | focus <ID> | replay <file> | visit <file> | session [--allow-partial] <manifest> | graph \"<question>\"".into(),
             );
         }
     }

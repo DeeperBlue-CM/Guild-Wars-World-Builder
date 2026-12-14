@@ -141,6 +141,20 @@ _STAGES = {
 }
 
 
+def create_app(home):
+    """World Recorder entry point. The legacy notebook opens on demand only."""
+    from .world_app import WorldApp
+    home = Path(home)
+    try:
+        app = WorldApp(home, legacy_factory=create)
+    except Exception as exc:
+        _status(home, "world_" + type(exc).__name__.lower()[:24])
+        raise
+    _status(home, "world_" + ("unavailable" if app.recorder is None else
+                              "live" if app.recorder.source.source == "py4gw-reforged" else "simulation"))
+    return app
+
+
 def create(home, *, real_local=False, _progress=None):
     home = Path(home)
     progress = {} if _progress is None else _progress

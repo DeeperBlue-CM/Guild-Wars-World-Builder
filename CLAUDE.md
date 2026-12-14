@@ -1,10 +1,10 @@
 # GWWB developer handoff
 
-Start here if you have no chat history. This public repository contains the recorder, offline atlas and Rust validation kit. A local pilot has recorded real visits. The next milestone is a single, understandable recording session with measurable coverage. The separate dataset project will consume the same observations.
+Start here if you have no chat history. This public repository contains the **World Recorder** (one recording for all populations, format `gwwb-session` v1), the legacy visit notebook, the offline atlas and the Rust validation kit. A local pilot recorded real visits with the legacy notebook. The World Recorder passes its synthetic tests and awaits its first owner-run field test. The separate dataset project reads the same sessions.
 
 ## First hour
 
-1. Read the [engineering handoff](docs/engineering-handoff.md) for what ran, what broke and where to debug. The field evidence applies to recorder commit `3ab4a52`.
+1. Read the [engineering handoff](docs/engineering-handoff.md) for what ran, what broke and where to debug. The legacy field evidence applies to recorder commit `3ab4a52`. Then read [ADR 0001](docs/adr/0001-unified-world-session.md) and [the session format](docs/world-session.md).
 2. Run the commands below from the repository root. Inspect **map 16 → Journal** in the synthetic HTML. Follow one local track, change the playback time and check the age of its profile.
 3. Read the [product roadmap](docs/roadmap.md) and [session dataset design](docs/session-datasets.md). Both describe future work. [backlog.json](docs/backlog.json) drives the Rust offline checklist only.
 4. For a first development contribution, tackle **R1**. Map the fields to the host interfaces and add a synthetic fixture that exposes what the current single-category recorder misses. Keep the existing visit readers operational. Review the proposed session contract before changing the format.
@@ -14,6 +14,7 @@ git status --short --branch
 git rev-parse HEAD
 cargo run --locked --offline -- focus M0-SCOPE
 python -B tools/py4gw/rich_demo.py
+python -B tools/py4gw/world_demo.py
 cargo test --workspace --locked --offline
 python -B -m unittest discover -s tests/py4gw
 ```
@@ -31,4 +32,4 @@ See [verification](docs/brief/verification.md) for prerequisites, Windows browse
 
 ## Decisions still open
 
-The sampling rate, new wire format, usable compass range, map denominator, sync service and dataset learning method are undecided. The preferred interaction is an English **Start Recording** button and a map showing where more evidence is needed. No automatic sharing, training or game control is implemented.
+The session format is proposed in ADR 0001 and implemented, pending owner review; changing it after publication needs a new version. The sampling rate stays 2 Hz until host read time is measured ([benchmarks](docs/benchmarks.md)). The usable compass range, map denominator, sync service and dataset learning method are undecided. The widget opens on an English **Start Recording** button. No automatic sharing, training or game control is implemented.
