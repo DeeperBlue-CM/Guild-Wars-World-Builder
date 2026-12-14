@@ -2,14 +2,20 @@
 
 **Détail du relevé** · Pendant une visite enrichie Reforged, ce bouton distingue le dernier relevé du cumul de visite. Les fractions comptent les PNJ retenus, y compris ceux qui partagent un nom. Le délai affiché est l’âge maximal des profils en cache au moment du relevé. Une main sans modèle connu peut être illisible. Les conditions indirectes sont réparties entre preuves au dernier relevé, preuves antérieures et absence de preuve. Une preuve antérieure ne permet pas de dater la fin de la condition. Ces indicateurs locaux ne contiennent aucun nom ni identifiant et ne changent pas le fichier de visite.
 
-**Version expérimentale · Simulation locale par défaut.** Le widget utilise le gestionnaire de Reforged. Aucune connexion au jeu, bibliothèque Py4GW, clé ou donnée de visite n’est livrée dans l’archive. La compatibilité est testée sur des doubles. L’exécution dans Reforged reste à vérifier dans un environnement autorisé.
+**Version expérimentale · Simulation locale par défaut.** Le widget utilise le gestionnaire de Reforged. Aucune connexion au jeu, bibliothèque Py4GW, clé ou donnée de visite n’est livrée dans l’archive. Un essai limité a permis de relire des visites PNJ et ennemis sur deux cartes. La couverture complète reste à vérifier.
+
+## Enregistrer sur la carte actuelle
+
+Dans une installation Reforged autorisée, vérifier le bandeau **Py4GW Reforged**. Si le carnet indique **Simulation** en mode local, choisir **Ouvrir mon plan réel**. Ce bouton ne démarre aucune visite. Il réutilise le plan existant ou prépare huit missions sur les cartes 280 et 430 si le dossier réel est vide. Un plan illisible ou un dossier incomplet nécessite une vérification.
+
+Rejoindre une carte du plan et choisir **Enregistrer les PNJ** ou **Enregistrer les ennemis**. Le bouton réserve la visite si nécessaire. Une seule catégorie est enregistrée à la fois. Attendre **Visite en cours** puis choisir **Terminer et déposer** avant de changer de carte. Après le dépôt, régénérer **Atlas hors ligne**. En cas d’échec au démarrage, consulter le code local dans `%LOCALAPPDATA%/GWWB/widget-status.json`.
 
 ## Parcours
 
 **Journal enrichi** · Les missions PNJ et ennemis produisent une visite v4 en simulation et avec la source Reforged. Pour essayer les 32 types d’action en simulation, réserver la carte 16, démarrer et laisser tourner au moins 15 secondes avant de terminer. Ouvrir l’atlas, choisir la visite puis **Journal**. Filtrer par action, sélectionner un impact et suivre un des repères. La fiche précise les dernières mesures et les révisions du profil. Les échanges et les quêtes sont aussi datés. Une condition inconnue reste distincte d’une condition absente.
 
 1. Dans une installation Reforged déjà autorisée, la structure attendue est `Widgets/WorldBuilder/.widget`, `Widgets/WorldBuilder/GWWB.py` et le sous-dossier `gwwb_world`. Garder les fichiers groupés, sans remplacer une installation existante. Aucune commande serveur ni service supplémentaire.
-2. Le carnet démarre en **Simulation · Dépôt local**. À la première ouverture, il crée cinq missions fictives sous `%LOCALAPPDATA%/GWWB/plans/synthetic/plan.json`. Un plan existant reste intact. Pour compléter un ancien plan de quatre missions, reprendre seulement la ligne de la carte 16 de `plan.example.json`.
+2. Sans réglages, le carnet démarre en **Simulation · Dépôt local**. À la première ouverture, il crée cinq missions fictives sous `%LOCALAPPDATA%/GWWB/plans/synthetic/plan.json`. Un plan existant reste intact. Pour compléter un ancien plan de quatre missions, reprendre seulement la ligne de la carte 16 de `plan.example.json`.
 3. Choisir **Libres**, filtrer sur la carte **16** pour les trajectoires ou **14** pour les dialogues, puis cliquer sur **Réserver**. Une réservation reste attribuée jusqu’à libération ou dépôt. Actualiser pour récupérer les changements des autres postes. Le nom de carte vient du catalogue de l’hôte si disponible. Seul le numéro est conservé.
 4. Choisir **Mes visites** puis **Démarrer**. Laisser défiler plusieurs échantillons, par exemple pour suivre les deux ennemis simulés de la carte 16. Les lectures s’effectuent environ toutes les 500 ms. Sans observation, annuler puis libérer la réservation si nécessaire.
 5. **Terminer et déposer** conserve d’abord le fichier sur le poste, puis tente le dépôt dans le dossier du plan. En cas d’échec, vérifier le disque, la réservation et la disponibilité du dossier puis choisir **Réessayer**. Cette reprise fonctionne également après redémarrage si la copie locale a été enregistrée.

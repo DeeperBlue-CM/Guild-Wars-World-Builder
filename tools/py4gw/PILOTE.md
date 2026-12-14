@@ -1,6 +1,6 @@
 # GWWB · Essai Reforged sur une carte
 
-**État du kit** · Préparé sur données fictives. L’exécution dans Py4GW, les droits d’utilisation des données et la qualité des observations sur la variante installée restent à confirmer. Ce kit ne lance aucun client. Le widget démarre en simulation sans configuration existante. Il ne faut copier aucun réglage réel dans le dépôt de code.
+**État du kit** · Les contrôles hors jeu utilisent des données fictives. Un essai limité sur deux cartes a confirmé le dépôt et la relecture de visites PNJ et ennemis. Les autres environnements, les droits d’utilisation et la fidélité des différents champs restent à vérifier. Ce kit ne lance aucun client. Le widget démarre en simulation sans configuration existante. Garder les réglages réels hors du dépôt de code.
 
 ## 1. Préparer hors jeu
 
