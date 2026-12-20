@@ -243,13 +243,48 @@ class WorldSessionTest(unittest.TestCase):
         self.assertEqual(list_sessions(self.home / "sessions" / "synthetic"), [])
         recorder.close()
 
-    def test_second_recorder_is_refused(self):
+    def test_second_recorder_waits_then_takes_over(self):
+        from WorldBuilder.gwwb_world.world_recorder import BUSY_MESSAGE, LOCK_RETRY_S
         clock = Clock()
-        recorder = WorldRecorder(SyntheticWorld(clock.elapsed), self.home, clock=clock.seconds)
-        from WorldBuilder.gwwb_world.world_recorder import RecorderBusy
-        with self.assertRaises(RecorderBusy):
-            WorldRecorder(SyntheticWorld(clock.elapsed), self.home, clock=clock.seconds)
-        recorder.close()
+        first = WorldRecorder(SyntheticWorld(clock.elapsed), self.home, clock=clock.seconds)
+        second = WorldRecorder(SyntheticWorld(clock.elapsed), self.home, clock=clock.seconds)
+        self.assertTrue(first.locked)
+        self.assertFalse(second.locked)
+        state = second.state()
+        self.assertTrue(state["busy"])
+        self.assertFalse(state["error"])
+        self.assertFalse(state["recording"])
+        self.assertEqual(state["message"], BUSY_MESSAGE)
+        self.assertFalse(second.start())
+        self.assertFalse(second.recording)
+        first.close()
+        second.tick()  # Before the retry delay: still waiting.
+        self.assertFalse(second.locked)
+        clock.ms += int(LOCK_RETRY_S * 1000)
+        second.tick()
+        self.assertTrue(second.locked)
+        self.assertFalse(second.state()["busy"])
+        self.assertEqual(second.message, "")
+        self.assertTrue(second.start())
+        second.close()
+
+    def test_waiting_recorder_never_touches_the_journal(self):
+        clock = Clock()
+        first = WorldRecorder(SyntheticWorld(clock.elapsed), self.home, clock=clock.seconds)
+        first.start()
+        clock.ms += 1000
+        first.tick()
+        journal = sorted((self.home / "sessions" / "synthetic" / "journal").iterdir())
+        second = WorldRecorder(SyntheticWorld(clock.elapsed), self.home, clock=clock.seconds)
+        self.assertEqual(second.recovered, 0)
+        self.assertEqual(sorted((self.home / "sessions" / "synthetic" / "journal").iterdir()), journal)
+        second.close()
+        first.stop()
+        while first.saving is not None:
+            first.saving.result(timeout=10)
+            first.tick()
+        self.assertEqual(first.last_saved["status"], "complete")
+        first.close()
 
     def test_replay_twice_is_deterministic(self):
         recorder, _ = record(self.home)

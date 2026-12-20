@@ -22,6 +22,8 @@ FILES = (
     "gwwb_world/world_schema.py", "gwwb_world/world_delta.py", "gwwb_world/world_store.py",
     "gwwb_world/world_book.py", "gwwb_world/world_recorder.py", "gwwb_world/world_reforged.py",
     "gwwb_world/world_synthetic.py", "gwwb_world/world_app.py", "gwwb_world/world_view.py",
+    "gwwb_world/world_context.py", "gwwb_world/world_props.py", "gwwb_world/exploration.py",
+    "gwwb_world/world_coverage.py",
 )
 
 

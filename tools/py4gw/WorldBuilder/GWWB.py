@@ -11,8 +11,30 @@ MODULE_TAGS = ["GWWB", "Maps", "Recorder"]
 OPTIONAL = True
 
 _PACKAGE = "_gwwb_world"
+# One live app per game process, whatever copy of this file the host loaded.
+# The host can load this file again under a new module name (widget reload,
+# discovery) while an older copy still exists. The registry lets the new copy
+# close an idle old app, or adopt one that is recording, instead of finding the
+# recordings folder locked and reporting that a recording is already running.
+_REGISTRY = "_gwwb_registry"
+_TOKEN = object()  # This copy of the file, even when reloaded under the same name.
 _app = None
 _failed = False
+_disabled = False
+
+
+def _registry():
+    registry = sys.modules.get(_REGISTRY)
+    if registry is None:
+        registry = type(sys)(_REGISTRY)
+        registry.app = registry.owner = None
+        sys.modules[_REGISTRY] = registry
+    return registry
+
+
+def _busy(app):
+    recorder = getattr(app, "recorder", None)
+    return recorder is not None and (recorder.recording or recorder.saving is not None)
 
 
 def _load():
@@ -31,18 +53,43 @@ def _load():
 
 
 def on_enable():
-    global _app, _failed
-    if _app is None:
-        try:
-            _app = _load()
-            _failed = False
-        except Exception:
-            # Host logs can be shared. Never print paths, user settings or upstream data.
-            _failed = True
+    global _app, _failed, _disabled
+    _disabled = False
+    if _app is not None:
+        return
+    registry = _registry()
+    previous = registry.app
+    try:
+        if previous is not None:
+            if _busy(previous):
+                # Keep the recording running: this copy shows and drives it.
+                _app, _failed = previous, False
+                registry.owner = _TOKEN
+                return
+            previous.close()
+            registry.app = None
+        _app = _load()
+        registry.app, registry.owner = _app, _TOKEN
+        _failed = False
+    except Exception:
+        # Host logs can be shared. Never print paths, user settings or upstream data.
+        _failed = True
+
+
+def _superseded():
+    """A newer copy took over this app: stop driving it, silently."""
+    global _app, _disabled
+    if _app is not None and _registry().owner is not _TOKEN:
+        _app, _disabled = None, True
+    return _disabled and _app is None
 
 
 def update():
-    if _app is None and not _failed:
+    # Only start on our own after a host that never calls on_enable, never
+    # after on_disable: a late update from a disabled copy must not reopen.
+    if _superseded():
+        return
+    if _app is None and not _failed and not _disabled:
         on_enable()
     if _app is not None:
         _app.update()
@@ -50,9 +97,11 @@ def update():
 
 def draw():
     import PyImGui as ui
+    if _superseded():
+        return
     if _app is not None:
         _app.draw(ui)
-    elif _failed:
+    elif _failed and not _disabled:
         visible = ui.begin(MODULE_NAME)
         try:
             if visible:
@@ -64,12 +113,16 @@ def draw():
 
 
 def on_disable():
-    global _app, _failed
+    global _app, _failed, _disabled
+    _disabled = True
     if _app is not None:
         try:
             _app.close()
         except Exception:
             # Keep the app and its locks for a retry on re-enable.
             return
+        registry = _registry()
+        if registry.app is _app:
+            registry.app = registry.owner = None
         _app = None
     _failed = False

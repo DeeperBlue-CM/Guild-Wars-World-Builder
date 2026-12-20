@@ -14,7 +14,7 @@ The World Recorder notes what your game client shows around you while you play: 
 | Status | One of the states below. Each has a text marker, so it does not depend on color. |
 | Seen in last sample | Counts from the most recent sample only, not totals. **NPCs or minipets** cannot be told apart reliably. **Allies** includes neutral characters. **Summons** covers spirits, pets and minions. **Objects** covers gadgets and items on the ground. |
 | Events | Events recorded so far in this recording. |
-| Coverage | **Coverage unknown** unless a real total is available. Open **Coverage Map** to see where you have recorded. A blank area means no evidence, not an empty place. |
+| Coverage | **Coverage unknown** unless a real total is available. **Coverage Map** builds a page from your saved recordings and opens it in your browser. A blank area means no evidence, not an empty place. A festival outpost is labelled with its event and shown apart from the regular town. |
 
 A dash (**—**) means the value is unknown. It is never a hidden zero.
 
@@ -24,6 +24,7 @@ A dash (**—**) means the value is unknown. It is never a hidden zero.
 | --- | --- | --- |
 | `[ ] Ready` | A map is loaded and nothing is recording. | Press **Start Recording**. |
 | `[..] Waiting for map` | No map is loaded yet. | Wait, or press **Start Recording** now. Recording begins once the map has loaded. |
+| `[..] Waiting for the recordings folder` | Another GWWB recorder holds the recordings folder: another game window, or a previous copy of the widget that is still closing. Nothing is recording here. | Nothing: GWWB tries again every 2 seconds. If it stays, close the other game window. |
 | `[REC] Recording 04:32` | Recording is running. The time stops while a map loads. | Press **Stop & Save** when done. |
 | `[...] Saving…` | The recording is being written. There is no button during this step. | Keep the game open until it ends. |
 | `[OK] Saved locally` | The recording is complete on this computer. | Nothing. You can start another one. |
@@ -37,6 +38,7 @@ Everything stays on your computer in `%LOCALAPPDATA%/GWWB/sessions`. There is on
 
 - `saved` holds complete recordings.
 - `partial` holds incomplete recordings.
+- `maps` holds one decor snapshot per map and recording: trees, lights, festival decorations and other map props, as the game lists them. Details shows **Map decor saved for N maps**. A failed decor read never stops a recording.
 - `journal` holds a recording in progress. Damaged files that could not be read are renamed there with a `.damaged` ending and are never deleted.
 
 Nothing is uploaded or shared by the World Recorder.

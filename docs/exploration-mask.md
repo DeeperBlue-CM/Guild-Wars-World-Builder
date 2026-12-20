@@ -1,6 +1,6 @@
 # Exploration mask and coverage summary · `gwwb-coverage` version 1
 
-**Specification · 14 December 2026** · [Roadmap R4 and R5](roadmap.md#r4--exploration-mask) · [World session](world-session.md) · Code: [`exploration.py`](../tools/py4gw/WorldBuilder/gwwb_world/exploration.py), [`coverage_map.py`](../tools/py4gw/coverage_map.py)
+**Specification · 14 December 2026** · [Roadmap R4 and R5](roadmap.md#r4--exploration-mask) · [World session](world-session.md) · Code: [`exploration.py`](../tools/py4gw/WorldBuilder/gwwb_world/exploration.py), [`world_coverage.py`](../tools/py4gw/WorldBuilder/gwwb_world/world_coverage.py), [`coverage_map.py`](../tools/py4gw/coverage_map.py)
 
 The exploration mask turns decoded world sessions into per-floor cell layers. The coverage summary is the small, shareable form of those layers. Both are computed offline, with the standard library only, from synthetic or local data. Nothing is uploaded. Every threshold below is **provisional** and unverified in game.
 
@@ -75,10 +75,34 @@ Canonical JSON: sorted keys, no whitespace, no NaN. Cells sorted by `(i, j)`, sc
 
 ```text
 python -B tools/py4gw/coverage_map.py SESSION.json [SUMMARY.json …] [--baseline BASE.json]
-       [--pathing PATHING.json] [--withdraw DIGEST …] [--allow-partial] [--summary OUT.json] [--html OUT.html]
+       [--pathing PATHING.json] [--context-file VARIANTS.json] [--withdraw DIGEST …] [--allow-partial]
+       [--summary OUT.json] [--html OUT.html]
 ```
 
 Inputs can be session manifests or coverage summaries. They are merged offline. Partial sessions are refused unless `--allow-partial` is given. The output is one summary and one standalone English HTML page, without network access, external scripts or a generation timestamp. Identical inputs give identical bytes.
+
+The build and the page live in `gwwb_world.world_coverage`, standard library only, so that the widget can build the same map without the CLI. `coverage_map.py` is a thin command line over it.
+
+### Local folder build (widget)
+
+`build_local_map(sessions_root, out_dir, *, context_of=None, pathing=None, max_sessions=500)` reads one local source folder, `<home>/sessions/<source>`:
+
+- every `saved/<sha256>.json` as a complete session, then every `partial/<sha256>.json` as partial evidence, each list in name order. Other files are ignored. At most `max_sessions` manifests are read; the rest are counted in `omitted`.
+- A session that cannot be read (damaged manifest, missing segment, partial manifest in `saved/`) is skipped and counted in `skipped`. It never blocks the others. A partial manifest whose session also has a saved manifest is counted in `omitted` and not read twice.
+- `pathing` is a private gwwb-pathing file or the masks from `read_pathing`. An unreadable pathing file leaves coverage unknown instead of failing.
+- It writes `coverage-map.html` and `coverage-summary.json` in `out_dir` (temporary file, then replace) and returns `state` (`ok` or `empty`), both paths, `sessions` read, `skipped`, `omitted`, `scopes` and `pathing`. With no readable session it still writes the **No exploration recorded yet** page. It raises `ValueError` with the constant message `The coverage map could not be written.` only when the outputs cannot be written. Input files are only read.
+
+For the same folder content the bytes equal those of the CLI run on the same manifests with `--allow-partial`.
+
+### Map context (event variants)
+
+Some maps exist in an event variant, for example a town decorated for a season, with its own map id. Because the ids differ, the variant and the regular map are always **separate scopes** and are never merged. A context only labels them.
+
+`context_of(map_id)` is an optional callable supplied by the caller. It returns `None` or `{"kind": "event" | "regular" | "unknown", "event": str | null, "base_map_id": int | null, "basis": str}`. A malformed value, a raising lookup, a `regular` or `unknown` context with an event or a base, or an event whose base is the map itself is dropped and the scope keeps `context: null`. Every scope of the report carries `context`.
+
+The CLI reads `--context-file`, a local `{"format":"gwwb-map-variants","version":1,"variants":[{"map_id":819,"base_map_id":449,"event":"Wintersday"}]}` (map ids are integers above 0, `event` is printable text of at most 64 characters or `null`). `context_from_variants(document)` turns it into `context_of`: a listed variant is `event` with basis `host_map_variant`; a base of any variant is `regular` with basis `host_map_variant`; any other known map id is `regular` with basis `no_known_variant`, which is an assumption from the list, not an observation; an unknown map id has no context. An invalid file exits with status 2 and a constant message. The ids above are examples, not reviewed values.
+
+The page adds the context to the selector label (`Map 819 · Wintersday variant of map 449 · plane 0`, `Map 449 · regular · plane 0`) and to the info panel. Without a usable context, or with kind `unknown`, the label is unchanged and the info panel says **Season unknown**.
 
 The page shows one scope at a time with a map and plane selector and six layer toggles. **Unvisited or unknown** uses a dark hatch, over reachable cells when a mask exists. **Player path** uses a white line with dark casing, with dots at every break. **Potential** uses a translucent fill with a dashed outline. **Observations** use Okabe-Ito colours and a distinct shape per kind. **Needs another visit** uses amber hatching, fainter when the only reason is the unverified range. **New contribution** is blue. Each layer also has a text legend, counts, a reason list and a canvas description. Without a denominator, it shows **Coverage unknown** and never a percentage. Other states are **No exploration recorded yet** and a constant read error. The CLI exits with status 2, writes no summary and never echoes file content.
 

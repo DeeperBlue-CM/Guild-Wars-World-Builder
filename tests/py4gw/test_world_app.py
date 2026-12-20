@@ -13,6 +13,7 @@ FOLDER = Path(__file__).resolve().parents[2] / "tools" / "py4gw" / "WorldBuilder
 sys.path.insert(0, str(FOLDER))
 from gwwb_world.world_app import PREFERENCES, WorldApp  # noqa: E402
 from gwwb_world.world_synthetic import SyntheticWorld  # noqa: E402
+from gwwb_world.world_view import status  # noqa: E402
 from test_world_view import FakeUI  # noqa: E402
 
 
@@ -146,17 +147,89 @@ class WorldAppTests(unittest.TestCase):
         self.assertEqual(reopened.snapshot["sessions"], 1)
         self.assertEqual(reopened.snapshot["damaged"], 0)
 
-    def test_second_window_is_refused_without_breaking_the_first(self):
+    def test_second_window_waits_without_breaking_the_first(self):
         first = self.app()
         second = self.app()
-        self.assertIsNone(second.recorder)
-        self.assertTrue(second.snapshot["error"])
-        self.assertIn("Another GWWB window", second.snapshot["message"])
+        self.assertTrue(second.snapshot["busy"])
+        self.assertFalse(second.snapshot["error"])
+        self.assertIn("Another GWWB recorder", second.snapshot["message"])
+        self.assertEqual(status(second.snapshot)[0], "busy")
         second.actions.append("start")
         second.update()
+        self.assertFalse(second.snapshot["recording"])
         first.actions.append("start")
         first.update()
         self.assertTrue(first.snapshot["recording"])
+        first.close()
+        # The waiting window takes over on its own: no restart needed.
+        second.actions.append("start")
+        second.update()
+        self.assertTrue(second.snapshot["recording"])
+        self.assertFalse(second.snapshot["busy"])
+        second.close()
+
+    def record_once(self, app):
+        app.actions.append("start")
+        until(app, lambda: app.snapshot["frames"] >= 2)
+        app.actions.append("stop")
+        until(app, lambda: not app.snapshot["saving"] and not app.snapshot["recording"])
+
+    def test_coverage_button_builds_and_opens_the_map(self):
+        opened = []
+        app = self.app(opener=opened.append)
+        self.record_once(app)
+        app.actions.append("coverage")
+        app.update()
+        self.assertIn("Building the coverage map", app.snapshot["message"])
+        until(app, lambda: opened)
+        page, = opened
+        self.assertEqual(page.name, "coverage-map.html")
+        self.assertEqual(page.parent, self.home / "coverage")
+        self.assertIn("<title>GWWB Coverage Map</title>", page.read_text(encoding="utf-8"))
+        self.assertIn("Coverage map opened in your browser: 1 recordings", app.snapshot["message"])
+
+    def test_coverage_without_recordings_says_so_and_opens_nothing(self):
+        opened = []
+        app = self.app(opener=opened.append)
+        app.actions.append("coverage")
+        until(app, lambda: "No saved recording yet" in app.snapshot["message"])
+        self.assertEqual(opened, [])
+
+    def test_coverage_when_the_browser_cannot_open(self):
+        def refuse(path):
+            raise OSError("no browser")
+        app = self.app(opener=refuse)
+        self.record_once(app)
+        app.actions.append("coverage")
+        until(app, lambda: "Coverage map saved" in app.snapshot["message"])
+        self.assertTrue((self.home / "coverage" / "coverage-map.html").exists())
+
+    def test_coverage_write_failure_is_reported(self):
+        app = self.app(opener=lambda path: None)
+        (self.home / "coverage").write_text("not a folder")
+        self.record_once(app)
+        app.actions.append("coverage")
+        until(app, lambda: "could not be written" in app.snapshot["message"])
+
+    def test_second_coverage_click_while_building_is_ignored(self):
+        import threading
+        gate = threading.Event()
+        calls = []
+
+        def slow(root, out, **kwargs):
+            calls.append(root)
+            gate.wait(5)
+            return dict(state="empty")
+        with patch("gwwb_world.world_coverage.build_local_map", slow):
+            app = self.app(opener=lambda path: None)
+            app.actions.append("coverage")
+            app.update()
+            app.actions.append("coverage")
+            app.update()
+            self.assertIn("still being built", app.snapshot["message"])
+            gate.set()
+            until(app, lambda: "No saved recording yet" in app.snapshot["message"])
+        self.assertEqual(len(calls), 1)
 
     def test_legacy_notebook_opens_on_demand_only(self):
         made = []
@@ -230,6 +303,82 @@ class EntryTests(unittest.TestCase):
             finally:
                 entry.on_disable()
             self.assertIsNone(entry._app)
+
+
+class HostReloadTests(unittest.TestCase):
+    """The host can load GWWB.py again under the same or a new name."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.ui = FakeUI()
+        self.ui.set_next_window_size = lambda *args: None
+        for patcher in (patch.dict(os.environ, LOCALAPPDATA=temp.name),
+                        patch.dict(sys.modules, PyImGui=self.ui)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        sys.modules.pop("Py4GWCoreLib", None)
+        sys.modules.pop("_gwwb_registry", None)
+        self.addCleanup(sys.modules.pop, "_gwwb_registry", None)
+
+    def copy(self, name="py4gw_widget_WorldBuilder_GWWB_py"):
+        spec = importlib.util.spec_from_file_location(name, FOLDER / "GWWB.py")
+        entry = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(entry)
+        self.addCleanup(entry.on_disable)
+        return entry
+
+    def test_new_copy_replaces_an_idle_copy_without_busy_notice(self):
+        old = self.copy()
+        old.on_enable()
+        self.assertFalse(old._app.snapshot["busy"])
+        new = self.copy()  # Same name, no on_disable for the old copy.
+        new.on_enable()
+        new.update()
+        self.assertFalse(new._app.snapshot["busy"])
+        self.assertNotIn("Another GWWB", new._app.snapshot["message"])
+        self.assertTrue(old._app.recorder.closed)
+        # The old copy's callbacks may still fire: it stands down, draws nothing.
+        old.update()
+        old.draw()
+        self.assertIsNone(old._app)
+        self.ui.windows.clear()
+        new.draw()
+        self.assertEqual(self.ui.windows, ["begin", "end"])
+        new._app.actions.append("start")
+        new.update()
+        self.assertTrue(new._app.snapshot["recording"])
+
+    def test_new_copy_adopts_a_running_recording(self):
+        old = self.copy("first")
+        old.on_enable()
+        old._app.actions.append("start")
+        old.update()
+        self.assertTrue(old._app.snapshot["recording"])
+        app = old._app
+        new = self.copy("second")
+        new.on_enable()
+        self.assertIs(new._app, app)
+        self.assertTrue(app.snapshot["recording"])
+        old.update()
+        self.assertIsNone(old._app)
+        new._app.actions.append("stop")
+        new.update()
+        until(new._app, lambda: not new._app.snapshot["saving"])
+        self.assertEqual(new._app.snapshot["last_saved"]["status"], "complete")
+
+    def test_late_update_after_disable_does_not_reopen(self):
+        entry = self.copy()
+        entry.on_enable()
+        entry.on_disable()
+        entry.update()
+        entry.draw()
+        self.assertIsNone(entry._app)
+        fresh = self.copy("other")
+        fresh.on_enable()
+        self.assertFalse(fresh._app.snapshot["busy"])
+        entry.on_enable()  # Re-enabled by the user: works again.
+        self.assertIsNotNone(entry._app)
 
 
 if __name__ == "__main__":

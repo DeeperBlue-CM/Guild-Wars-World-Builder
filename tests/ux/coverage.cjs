@@ -23,9 +23,20 @@ function inputs(folder) {
   const pathing = path.join(folder, "pathing.json");
   fs.writeFileSync(pathing, JSON.stringify({format: "gwwb-pathing", version: 1, maps: [{map_id: 7, plane_map: [[0, 0]],
     planes: [{zplane: 0, trapezoids: [{XTL: -1500, XTR: 1500, YT: 800, XBL: -1700, XBR: 1700, YB: -800}]}]}]}));
+  // Invented variant list: map 8 plays the event variant of map 7.
+  const variants = path.join(folder, "variants.json");
+  fs.writeFileSync(variants, JSON.stringify({format: "gwwb-map-variants", version: 1, source: "py4gw-reforged",
+    variants: [{map_id: 8, base_map_id: 7, event: "Wintersday"}]}));
   const page = path.join(folder, "coverage.html");
-  run(["tools/py4gw/coverage_map.py", manifest, "--pathing", pathing,
+  run(["tools/py4gw/coverage_map.py", manifest, "--pathing", pathing, "--context-file", variants,
        "--summary", path.join(folder, "summary.json"), "--html", page]);
+  // The widget path: every session of the local source folder, no map context.
+  const local = path.join(folder, "local");
+  run(["-c", "import sys; sys.path.insert(0, 'tools/py4gw/WorldBuilder'); " +
+       "from gwwb_world.world_coverage import build_local_map; " +
+       "r = build_local_map(sys.argv[1], sys.argv[2]); assert r['state'] == 'ok' and r['sessions'] == 1, r",
+       path.join(folder, "home", "sessions", "synthetic"), local]);
+  const plain = path.join(local, "coverage-map.html");
   const empty = path.join(folder, "coverage-empty.html");
   run(["tools/py4gw/coverage_map.py", "--summary", path.join(folder, "empty.json"), "--html", empty]);
   const broken = path.join(folder, "broken.json");
@@ -33,7 +44,7 @@ function inputs(folder) {
   const error = path.join(folder, "coverage-error.html");
   run(["tools/py4gw/coverage_map.py", broken, "--summary", path.join(folder, "never.json"), "--html", error], 2);
   assert.equal(fs.existsSync(path.join(folder, "never.json")), false);
-  return {page, empty, error};
+  return {page, plain, empty, error};
 }
 
 async function open(browser, file, width) {
@@ -69,6 +80,11 @@ async function check(browser, folder) {
     assert.equal(await page.evaluate(() => document.activeElement.id), "scope");
     assert.equal(await $("#scope option").count(), 2);
     assert.equal(await $("#scope").inputValue(), "0");
+    // Map context is text only: the event variant and its regular map stay separate scopes.
+    assert.deepEqual(await $("#scope option").allInnerTexts(),
+                     ["Map 7 · regular · plane 0", "Map 8 · Wintersday variant of map 7 · plane 0"]);
+    assert.match(await $("#context").innerText(), /^Regular map, kept apart from any event variant/);
+    assert.match(await $("#map").getAttribute("aria-label"), /Map 7 · regular · plane 0/);
     assert.match(await $("#coverage").innerText(), /^Explored \d+\.\d% of reachable cells$/);
     assert.match(await $("#coverage-detail").innerText(), /^\d+ of \d+ reachable cells traversed/);
     await fits(page, "measured " + width);
@@ -77,6 +93,8 @@ async function check(browser, folder) {
     await page.evaluate(() => document.getElementById("scope").dispatchEvent(new Event("change")));
     assert.equal(await $("#scope").inputValue(), "1");
     assert.equal(await $("#coverage").innerText(), "Coverage unknown");
+    assert.match(await $("#context").innerText(), /^Wintersday variant of map 7, kept apart from the regular map \(basis: host map variant list\)\.$/);
+    assert.match(await $("#caption").innerText(), /^Map 8 · Wintersday variant of map 7 · plane 0\./);
     assert.match(await $("#coverage-detail").innerText(), /no reachable mask/);
     assert.doesNotMatch(await $("#workspace").innerText(), /\d+(\.\d+)?\s*%/);
     await page.keyboard.press("Tab");
@@ -99,6 +117,20 @@ async function check(browser, folder) {
     await page.close();
   }
 
+  // Built by the widget path from the local sessions folder, without map context.
+  for (const width of [360, 1440]) {
+    const {page, errors} = await open(browser, files.plain, width);
+    const $ = sel => page.locator(sel);
+    assert.equal(await $("#workspace").isVisible(), true);
+    assert.deepEqual(await $("#scope option").allInnerTexts(), ["Map 7 · plane 0", "Map 8 · plane 0"]);
+    assert.equal(await $("#context").innerText(), "Season unknown: no map variant information for this map.");
+    assert.equal(await $("#coverage").innerText(), "Coverage unknown");
+    await fits(page, "local " + width);
+    await page.screenshot({path: path.join(folder, "coverage-local-" + width + ".png"), fullPage: true});
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+
   for (const [file, id, text] of [[files.empty, "#empty", /No exploration recorded yet/],
                                   [files.error, "#error", /could not be read/]]) {
     for (const width of [360, 1440]) {
@@ -113,7 +145,7 @@ async function check(browser, folder) {
       await page.close();
     }
   }
-  console.log("Coverage map OK | 360 and 1440 px | keyboard, measured and unknown coverage, layers, empty, error | offline");
+  console.log("Coverage map OK | 360 and 1440 px | keyboard, measured and unknown coverage, layers, map context, local folder, empty, error | offline");
 }
 
 (async () => {

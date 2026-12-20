@@ -8,10 +8,12 @@ shared or uploaded from here.
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+import gc
 from pathlib import Path
 import threading
 import time
 
+from . import world_props
 from .board import _locked
 from .visit import MAX_BYTES
 from .world_delta import SessionCodec
@@ -21,10 +23,13 @@ DEFAULT_INTERVAL_MS = 500
 GAP_FACTOR = 3              # A sample later than 3 intervals breaks the span.
 MAX_PENDING_ROWS = 512      # About 4 minutes at 2 Hz, 25 s at 20 Hz.
 MAX_PENDING_BYTES = MAX_BYTES
+LOCK_RETRY_S = 2.0          # How often a waiting recorder tries the folder lock again.
+BUSY_MESSAGE = ("Another GWWB recorder is using the recordings folder: another game window, "
+                "or a previous copy of this widget that is still closing. GWWB keeps trying by itself.")
 
 
 class RecorderBusy(ValueError):
-    """Another recorder already owns this session folder."""
+    """Another recorder already owns this session folder. Kept for callers of older versions."""
 
 
 class SessionWriter:
@@ -88,7 +93,14 @@ class SessionWriter:
 
 
 class WorldRecorder:
-    """Owner of one session folder: <home>/sessions/<source>."""
+    """Owner of one session folder: <home>/sessions/<source>.
+
+    The folder lock is an OS lock, released when its handle closes, including
+    after a crash. When another holder still has it (a second game window, or a
+    previous copy of the widget the host has not released yet) the recorder
+    waits: it shows a notice and tries again every LOCK_RETRY_S, so the user
+    never has to restart anything. Recovery and recording need the lock.
+    """
 
     def __init__(self, source, home, *, clock=time.monotonic, interval_ms=DEFAULT_INTERVAL_MS, sync=True):
         self.source = source
@@ -97,13 +109,9 @@ class WorldRecorder:
         self.clock = clock
         self.interval_ms = interval_ms
         self.sync = sync
-        with ExitStack() as stack:
-            try:
-                stack.enter_context(_locked(self.root / "recorder.lock"))
-            except OSError:
-                raise RecorderBusy("Session folder already in use") from None
-            self.recovered, self.damaged = recover(self.root, source.source)
-            self._guard = stack.pop_all()
+        self._guard = None
+        self._retry_at = None
+        self.recovered = self.damaged = 0
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="GWWB-session")
         self.recording = False
         self.saving = None
@@ -115,6 +123,50 @@ class WorldRecorder:
         self.failure = None
         self.sessions = list_sessions(self.root)
         self._reset()
+        self._reset_props()
+        self._acquire(collect=True)
+
+    def _reset_props(self):
+        # Map decor snapshots of the current or last recording, shown in Details.
+        self.props_maps = set()
+        self.props_saved = self.props_failed = self.props_count = 0
+        self.props_slowest_ms = 0.0
+
+    @property
+    def locked(self):
+        return self._guard is not None
+
+    def _try_lock(self):
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(_locked(self.root / "recorder.lock"))
+            except OSError:
+                return False
+            recovered, damaged = recover(self.root, self.source.source)
+            self._guard = stack.pop_all()
+        self.recovered += recovered
+        self.damaged += damaged
+        return True
+
+    def _acquire(self, *, collect=False):
+        """Take the folder lock if free. Returns True when this recorder holds it."""
+        if self._guard is not None:
+            return True
+        ok = self._try_lock()
+        if not ok and collect:
+            # A previous copy of this widget in the same process may be waiting
+            # for the garbage collector to close its lock handle.
+            gc.collect()
+            ok = self._try_lock()
+        if ok:
+            self._retry_at = None
+            self.sessions = list_sessions(self.root)
+            if self.message == BUSY_MESSAGE:
+                self._notice("")
+            return True
+        self._retry_at = self.clock() + LOCK_RETRY_S
+        self._notice(BUSY_MESSAGE)
+        return False
 
     def _reset(self):
         self.codec = None
@@ -140,7 +192,10 @@ class WorldRecorder:
     def start(self):
         if self.closed or self.recording or self.saving:
             return False
+        if not self._acquire(collect=True):
+            return False
         self._reset()
+        self._reset_props()
         self.journal = SessionJournal(self.root, self.source.source)
         self.writer = SessionWriter(self.journal, self.pool, sync=self.sync)
         self.codec = SessionCodec()
@@ -253,6 +308,8 @@ class WorldRecorder:
             if self.saving.done():
                 self._finish_saving()
             return
+        if self._guard is None and self._retry_at is not None and self.clock() >= self._retry_at:
+            self._acquire()
         try:
             map_id, instance, ready = self.source.location()
         except Exception:
@@ -297,8 +354,10 @@ class WorldRecorder:
             return
         if codec.span is None:
             self.source.begin_span()
-            self._emit(codec.open_span(now, map_id, instance, self.interval_ms, self.source.capabilities()))
+            opened = codec.open_span(now, map_id, instance, self.interval_ms, self.source.capabilities())
+            self._emit(opened)
             self.span_start, self.span_map, self.span_instance, self.frame_t = now, map_id, instance, None
+            self._snapshot_props(now, map_id, opened["span"])
             if map_id not in self.maps_seen:
                 self.maps_seen.append(map_id)
         if self.frame_t is not None and now - self.frame_t < self.interval_ms:
@@ -331,6 +390,32 @@ class WorldRecorder:
             self.visible[track["kind"]] = self.visible.get(track["kind"], 0) + 1
         self.elapsed = now
 
+    def _snapshot_props(self, t, map_id, span):
+        """Map decor, once per map and recording. Never ends the recording."""
+        reader = getattr(self.source, "map_props", None)
+        if not callable(reader) or map_id in self.props_maps:
+            return
+        self.props_maps.add(map_id)
+        try:
+            parts = reader()
+            data = world_props.snapshot(map_id, source=self.source.source, session=self.journal.session,
+                                        span=span, t_ms=t, parts=parts)
+        except Exception:
+            self.props_failed += 1
+            return
+        read_ms = parts.get("read_ms")
+        if type(read_ms) is float:
+            self.props_slowest_ms = max(self.props_slowest_ms, read_ms)
+        counts = [len(parts[name][1]) for name in ("native", "context") if name in parts]
+        self.props_count += max(counts, default=0)
+        self.pool.submit(world_props.write, self.root, data).add_done_callback(self._props_written)
+
+    def _props_written(self, future):
+        if future.exception() is None:
+            self.props_saved += 1
+        else:
+            self.props_failed += 1
+
     # State -----------------------------------------------------------------
 
     def state(self):
@@ -349,6 +434,9 @@ class WorldRecorder:
             slowest_write_ms=(writer.slowest_ns / 1e6) if writer else 0.0,
             slowest_sample_ms=self.slowest_sample_ns / 1e6, interval_ms=self.interval_ms,
             recovered=self.recovered, damaged=self.damaged, sessions=len(self.sessions),
+            busy=self._guard is None,
+            decor_maps=self.props_saved, decor_failed=self.props_failed, decor_props=self.props_count,
+            decor_slowest_ms=self.props_slowest_ms,
             last_saved=self.last_saved, message=self.message, error=self.error,
         )
 
@@ -378,5 +466,7 @@ class WorldRecorder:
             self.saving.exception(timeout=timeout)
             self._finish_saving()
         self.pool.shutdown(wait=True)
-        self._guard.close()
+        if self._guard is not None:
+            self._guard.close()
+            self._guard = None
         self.closed = True

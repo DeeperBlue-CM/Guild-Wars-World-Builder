@@ -72,8 +72,11 @@ class ReforgedWorld:
     source = "py4gw-reforged"
 
     def __init__(self, maps, arrays, agents, *, native_agent=None, skillbar=None, party=None,
-                 events=None, item_api=None, effects=None, skill=None, system=None, local_names=False):
+                 events=None, item_api=None, effects=None, skill=None, system=None, local_names=False,
+                 props=None):
         self.maps, self.arrays, self.agents = maps, arrays, agents
+        if callable(props):
+            self.map_props = props            # Map decor reader, see world_props.HostProps.
         self.native_agent = native_agent      # PyAgent module: controlled character and target.
         self.skillbar = skillbar              # PySkillbar.Skillbar class, snapshot per call.
         self.party = party                    # PyParty.PyParty class, snapshot per call.

@@ -4,8 +4,10 @@ Inside Py4GW Reforged the live source is the default. Simulation is an explicit
 choice stored in a local preference file. Recording only starts on the user's
 Start Recording click. Nothing is uploaded or shared.
 """
+from concurrent.futures import ThreadPoolExecutor
 import importlib
 import json
+import os
 from pathlib import Path
 
 from .board import _publish, _read
@@ -16,7 +18,23 @@ _MESSAGES = {
     "host": "Py4GW is not available. Simulation only.",
     "busy": "Another GWWB window is already recording here. Close it first.",
     "storage": "The local folder is unavailable. Check the disk.",
+    "coverage_busy": "The coverage map is still being built.",
+    "coverage_start": "Building the coverage map from your saved recordings…",
+    "coverage_empty": "No saved recording yet. Record, press Stop & Save, then open the coverage map.",
+    "coverage_failed": "The coverage map could not be written. Check the disk, then try again.",
+    "coverage_saved": "Coverage map saved in %LOCALAPPDATA%/GWWB/coverage. Open coverage-map.html in a browser.",
 }
+COVERAGE_FOLDER = "coverage"
+
+
+def open_file(path):
+    """Open a local file with the default program. Raises when that is not possible."""
+    if os.name == "nt":
+        os.startfile(str(path))  # noqa: S606 - a local page the user asked to open.
+        return
+    import webbrowser
+    if not webbrowser.open(Path(path).resolve().as_uri()):
+        raise OSError("No browser")
 
 
 def _preferences(home):
@@ -66,12 +84,18 @@ def live_source(home):
     from .world_reforged import ReforgedWorld
     system = _native(host, "PySystem")
     events = ReforgedEvents.from_host(_native(host, "PyAgentEvents"), system)
+    from .world_context import refresh_from_host
+    from .world_props import HostProps
     skillbar = getattr(_native(host, "PySkillbar"), "Skillbar", None)
     party = getattr(_native(host, "PyParty"), "PyParty", None)
-    return ReforgedWorld(host.Map, host.AgentArray, host.Agent, native_agent=_native(host, "PyAgent"),
-                         skillbar=skillbar, party=party, events=events, item_api=_native(host, "PyItem"),
-                         effects=getattr(host, "Effects", None), skill=getattr(host, "Skill", None),
-                         system=system, local_names=_local_names(home))
+    world = ReforgedWorld(host.Map, host.AgentArray, host.Agent, native_agent=_native(host, "PyAgent"),
+                          skillbar=skillbar, party=party, events=events, item_api=_native(host, "PyItem"),
+                          effects=getattr(host, "Effects", None), skill=getattr(host, "Skill", None),
+                          system=system, local_names=_local_names(home),
+                          props=HostProps.from_host(_native(host, "PyMap")))
+    # Festival map variants, as the host lists them, for offline seasonal context.
+    refresh_from_host(home, world.map_name)
+    return world
 
 
 class _Clock:
@@ -92,7 +116,7 @@ def simulation_source():
 
 
 class WorldApp:
-    def __init__(self, home, *, live_factory=live_source, legacy_factory=None):
+    def __init__(self, home, *, live_factory=live_source, legacy_factory=None, opener=open_file):
         from .world_view import WorldView
         self.home = Path(home)
         self.home.mkdir(parents=True, exist_ok=True)
@@ -104,6 +128,9 @@ class WorldApp:
         self.notice = ""
         self.recorder = None
         self.live_available = True
+        self.opener = opener
+        self._coverage_pool = None
+        self._coverage_job = None
         mode = _preferences(self.home).get("mode", "live")
         self._open(mode)
         self.snapshot = self._state()
@@ -193,13 +220,57 @@ class WorldApp:
                 elif action == "legacy":
                     self._toggle_legacy()
                 elif action == "coverage":
-                    self.notice = ("Run tools/py4gw/coverage_map.py on your saved sessions to open the "
-                                   "coverage map. In-game map overlay is planned.")
+                    self._start_coverage()
+            self._poll_coverage()
         except Exception:
             self.actions.clear()
             if self.recorder is not None:
                 self.recorder._notice("Action interrupted. Check the disk and the source.", True)
         self.snapshot = self._state()
+
+    # Coverage map ------------------------------------------------------------
+
+    def _sessions_root(self):
+        if self.recorder is not None:
+            return self.recorder.root
+        return self.home / "sessions" / "py4gw-reforged"
+
+    def _start_coverage(self):
+        """Build the offline coverage page on a worker thread, then open it."""
+        if self._coverage_job is not None:
+            self.notice = _MESSAGES["coverage_busy"]
+            return
+        from . import world_context
+        from .world_coverage import build_local_map
+        variants = world_context.load(self.home)
+        context_of = world_context.context_of(variants) if variants is not None else None
+        root, out = self._sessions_root(), self.home / COVERAGE_FOLDER
+        if self._coverage_pool is None:
+            self._coverage_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="GWWB-coverage")
+        self._coverage_job = self._coverage_pool.submit(build_local_map, root, out, context_of=context_of)
+        self.notice = _MESSAGES["coverage_start"]
+
+    def _poll_coverage(self):
+        job = self._coverage_job
+        if job is None or not job.done():
+            return
+        self._coverage_job = None
+        try:
+            result = job.result()
+        except Exception:
+            self.notice = _MESSAGES["coverage_failed"]
+            return
+        if result.get("state") != "ok":
+            self.notice = _MESSAGES["coverage_empty"]
+            return
+        sessions, scopes, skipped = result.get("sessions", 0), result.get("scopes", 0), result.get("skipped", 0)
+        detail = f"{sessions} recordings, {scopes} map areas" + (f", {skipped} unreadable set aside" if skipped else "")
+        try:
+            self.opener(result["html"])
+        except Exception:
+            self.notice = _MESSAGES["coverage_saved"] + f" ({detail})."
+            return
+        self.notice = f"Coverage map opened in your browser: {detail}."
 
     def _state(self):
         state = self.recorder.state() if self.recorder is not None else dict(
@@ -221,5 +292,9 @@ class WorldApp:
         """Close everything. Raises, keeping what failed, when a save cannot finish."""
         if self.legacy is not None:
             self._close_legacy()
+        if self._coverage_pool is not None:
+            # Reading saved files only: an unfinished page is simply not opened.
+            self._coverage_pool.shutdown(wait=False, cancel_futures=True)
+            self._coverage_pool = self._coverage_job = None
         if self.recorder is not None:
             self.recorder.close()

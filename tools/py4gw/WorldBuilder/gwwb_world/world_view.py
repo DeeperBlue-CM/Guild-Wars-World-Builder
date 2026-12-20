@@ -114,6 +114,8 @@ def status(state):
     if state.get("recording") is True:
         clock = _clock(state.get("elapsed_ms"))
         return "recording", "[REC]", "Recording " + clock if clock else "Recording", _TEAL
+    if state.get("busy") is True and state.get("error") is not True:
+        return "busy", "[..]", "Waiting for the recordings folder", _GOLD
     if state.get("error") is True:
         saved = state.get("last_saved")
         partial = type(saved) is dict and saved.get("status") == "partial"
@@ -278,6 +280,13 @@ class WorldView:
         ui.text_wrapped(f"Largest save backlog {_fmt(_count(state.get('peak_queue')))} rows")
         ui.text_wrapped(f"Slowest sample {_ms(state.get('slowest_sample_ms'))}  ·  "
                         f"Slowest write {_ms(state.get('slowest_write_ms'))}")
+        decor = _count(state.get("decor_maps"))
+        if source == "py4gw-reforged" or decor or _count(state.get("decor_failed")):
+            ui.text_wrapped(f"Map decor saved for {_fmt(decor)} maps  ·  {_fmt(_count(state.get('decor_props')))} props"
+                            f"  ·  slowest read {_ms(state.get('decor_slowest_ms'))}")
+            failed = _count(state.get("decor_failed"))
+            if failed:
+                ui.text_colored(_GOLD, f"[!] Map decor not saved for {failed} maps. The recording is not affected.")
         ui.text_wrapped(f"Recovered after a crash {_fmt(_count(state.get('recovered')))}  ·  "
                         f"Damaged, set aside {_fmt(_count(state.get('damaged')))}")
         ui.text(f"Saved recordings {_fmt(_count(state.get('sessions')))}")

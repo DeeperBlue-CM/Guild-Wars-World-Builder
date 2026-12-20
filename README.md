@@ -2,7 +2,7 @@
 
 GWWB records what a Guild Wars client shows around the player and replays it offline. One **Start Recording** captures the local character, party, NPCs, enemies, summons and objects together, across map changes, and keeps unknown values unknown. An offline atlas and coverage map show the evidence.
 
-**Experimental preview.** The World Recorder (`gwwb-session` v1) passes its synthetic tests and two independent readers, Python and Rust, agree on valid and damaged sessions. It has not yet been run in game. An earlier Py4GW Reforged pilot recorded NPC and enemy visits on two maps with the legacy one-category notebook, which remains available. The repository includes no game client, launcher, native Py4GW libraries, maps, or player recordings.
+**Experimental preview.** The World Recorder (`gwwb-session` v1) passes its synthetic tests and two independent readers, Python and Rust, agree on valid and damaged sessions. The owner's first in-game recordings saved complete sessions on two maps, including a festival outpost. The full field test is still in progress. An earlier Py4GW Reforged pilot recorded NPC and enemy visits on two maps with the legacy one-category notebook, which remains available. The repository includes no game client, launcher, native Py4GW libraries, maps, or player recordings.
 
 ## Continue development
 
@@ -12,6 +12,7 @@ GWWB records what a Guild Wars client shows around the player and replays it off
 | [Engineering handoff](docs/engineering-handoff.md) | Follow the source, review pilot results and troubleshoot capture or replay. |
 | [Product roadmap](docs/roadmap.md) | Plan unified recording, the English interface and collaborative cartography. |
 | [Session format](docs/world-session.md) and [ADR 0001](docs/adr/0001-unified-world-session.md) | Read or write World Recorder sessions. |
+| [ADR 0002](docs/adr/0002-map-decor-and-seasonal-context.md) | Keep map decor and festival observations apart from the regular population. |
 | [Host capabilities](docs/host-capabilities.md) | See what Py4GW Reforged exposes, what GWWB records and what stays unknown. |
 | [Field test](docs/field-test-world-recorder.md) | Run the first in-game check of the World Recorder. |
 | [Session dataset proposal](docs/session-datasets.md) and [D1 prototype](docs/dataset-d1.md) | Design repeated-run analysis and learning from demonstrations in simulation. |
@@ -23,7 +24,9 @@ python -B tools/py4gw/world_demo.py
 python -B tools/py4gw/coverage_map.py <printed manifest path>
 ```
 
-The first command records the synthetic SYN-WORLD-01 session. The second writes a coverage summary and an offline HTML map under `.local/coverage/`. Without a reachable-area mask the map says **Coverage unknown** instead of inventing a percentage.
+The first command records the synthetic SYN-WORLD-01 session. The second writes a coverage summary and an offline HTML map under `.local/coverage/`. Without a reachable-area mask the map says **Coverage unknown** instead of inventing a percentage. In game, **Coverage Map** builds the same page from your saved recordings and opens it in your browser.
+
+`python -B tools/py4gw/population_report.py` groups your local recordings by place and season. A festival variant, for example a Wintersday outpost, is reported beside the regular place and kept out of its regular population. The JSON it writes holds game ids and stays on your computer. The terminal shows counts only.
 
 ## Try the atlas
 
