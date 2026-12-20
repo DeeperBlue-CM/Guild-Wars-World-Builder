@@ -213,7 +213,7 @@ class SeasonTests(unittest.TestCase):
 
     def test_festival_time_on_a_regular_map_stays_out_of_the_baseline(self):
         report, regular = self.build(WINTERSDAY, BASELINE)
-        self.assertEqual(report["version"], 2)
+        self.assertEqual(report["version"], 3)
         self.assertEqual(set(regular), {"baseline", "festival:wintersday+wintersday/rift-warden"})
         festival = regular["festival:wintersday+wintersday/rift-warden"]
         self.assertFalse(festival["in_regular_baseline"])

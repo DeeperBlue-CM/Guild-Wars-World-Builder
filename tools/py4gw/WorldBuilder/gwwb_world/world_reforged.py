@@ -11,7 +11,7 @@ from .reforged_equipment import equipment_models, equipment_signal
 from .reforged_events import ReforgedEvents
 from .reforged_names import label, name_ref
 from .world_book import WorldBook
-from .world_schema import ALLEGIANCE_KIND, KINDS, LIVING_PROFILE, SELF_PROFILE, SKILL_SLOTS
+from .world_schema import ALLEGIANCE_KIND, KINDS, LIVING_PROFILE, SELF_PROFILE, SKILL_SLOTS, IncompleteSample
 
 ARRAY_LIMIT = 300            # Per-group cap of the inspected build (ShMem constants).
 COMPASS_RADIUS = 5000.0      # Range.Compass. A host constant, not verified visibility.
@@ -321,6 +321,12 @@ class ReforgedWorld:
                     rows.append(dict(native=me, kind="self", model=valid_id(_call(self.agents, "GetModelID", me)),
                                      signal=None, state=state,
                                      read_profile=lambda lv=living: self._living_profile("self", me, lv, roles)))
+        if me and not any(row["kind"] == "self" for row in rows):
+            # Field recordings show whole samples with no agent at all, the
+            # controlled character included, while the map is ready. Such a
+            # read is incomplete, not an empty world: writing it would end
+            # every track. Nothing is published, so identity carries over.
+            raise IncompleteSample
         for getter, kind in (("GetGadgetArray", "gadget"), ("GetItemArray", "item")):
             group = _call(self.arrays, getter)
             if type(group) not in (list, tuple):

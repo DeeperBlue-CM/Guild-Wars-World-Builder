@@ -17,6 +17,7 @@ from . import world_clock, world_props
 from .board import _locked
 from .visit import MAX_BYTES
 from .world_delta import SessionCodec
+from .world_schema import IncompleteSample
 from .world_store import SessionJournal, canonical, list_sessions, recover
 
 DEFAULT_INTERVAL_MS = 500
@@ -183,6 +184,7 @@ class WorldRecorder:
         self.sampled = False
         self.last_self = None
         self.self_seq = 0
+        self.incomplete = 0
         self.maps_seen = []
         self.slowest_sample_ns = 0
         self.error_backoff = None
@@ -376,6 +378,13 @@ class WorldRecorder:
             if not after_ready or after != map_id:
                 raise LookupError
             row = codec.encode(scene)
+        except IncompleteSample:
+            # Not evidence of an empty world: nothing is written, the span and
+            # identity continue, and the read is retried soon. A long run ends
+            # the span through the gap rule above.
+            self.incomplete += 1
+            self.error_backoff = now + max(1, self.interval_ms // 5)
+            return
         except LookupError:
             self._break(now, "map_change" if after_ready else "loading")
             return
@@ -466,6 +475,7 @@ class WorldRecorder:
             peak_queue=writer.peak_depth if writer else 0,
             slowest_write_ms=(writer.slowest_ns / 1e6) if writer else 0.0,
             slowest_sample_ms=self.slowest_sample_ns / 1e6, interval_ms=self.interval_ms,
+            incomplete=self.incomplete,
             recovered=self.recovered, damaged=self.damaged, sessions=len(self.sessions),
             busy=self._guard is None,
             decor_maps=self.props_saved, decor_failed=self.props_failed, decor_props=self.props_count,

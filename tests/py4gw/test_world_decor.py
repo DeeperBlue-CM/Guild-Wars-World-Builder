@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[2] / "tools" / "py4gw"
 sys.path.insert(0, str(TOOLS))
@@ -285,10 +286,62 @@ class PopulationTests(unittest.TestCase):
         label = self.report._decor_label
         snap = dict(map_id=7, native=425, native_status="ok", context=425, context_status="ok")
         self.assertEqual(label([snap, dict(snap)]), "decor props 425 (largest of 2 snapshots)")
-        self.assertEqual(label([dict(snap, context=None, native=12)]), "decor props 12 (largest of 1 snapshot)")
+        self.assertEqual(label([dict(snap, context=None, context_status="error", native=12)]),
+                         "decor props 12 (largest of 1 snapshot)")
         self.assertEqual(label([dict(snap, context=0, native=9)]), "decor props 0 (largest of 1 snapshot)")
+        # An unsupported second reading reports 0 rows: it is not zero decor.
+        self.assertEqual(label([dict(snap, context=0, context_status="unsupported", native=9)]),
+                         "decor props 9 (largest of 1 snapshot)")
+        self.assertEqual(label([dict(snap, models=128)]), "decor props 425, 128 models (largest of 1 snapshot)")
         self.assertEqual(label([]), "decor unknown (no snapshot)")
-        self.assertEqual(label([dict(snap, context=None, native=None)]), "decor unreadable (1 snapshots)")
+        self.assertEqual(label([dict(snap, context=None, native=None, native_status="error",
+                                     context_status="error")]), "decor unreadable (1 snapshots)")
+
+    def test_tracks_are_not_individuals(self):
+        # SYN-REID-01: one NPC split into three tracks by host dropouts, and two
+        # NPCs of one model standing together once.
+        def frame(t, *tracks):
+            return dict(t_ms=t, span=1, tracks=[dict(id=i, kind="npc_minipet", model=m) for i, m in tracks])
+        rows = [dict(row="span", span=1, t_ms=0, map_id=8),
+                frame(500, (1, 40)), frame(1000, (2, 40)), frame(1500, (3, 40), (4, 40)),
+                frame(2000, (5, None)), dict(row="break", span=1, t_ms=2500, reason="stop")]
+        record = dict(session="s" * 64)
+        with mock.patch.object(self.report, "load_session", return_value=(record, rows)):
+            report = self.report.build([self.home / "x" / "saved" / "a.json"], None)
+        npc = report["places"][0]["contexts"][0]["kinds"]["npc_minipet"]
+        self.assertEqual(npc["tracks"], 5)
+        self.assertEqual(npc["at_least"], 2)
+        by_model = {row["model"]: row for row in npc["by_model"]}
+        self.assertEqual((by_model[40]["tracks"], by_model[40]["at_least"]), (4, 2))
+        self.assertIsNone(by_model[None]["at_least"])  # Unknown model: no lower bound, not zero.
+
+    def test_decor_models_compare_file_ids_and_say_so(self):
+        variants = world_context.from_host({7: 8}, {7: "Square - Wintersday", 8: "Square"}.get)
+
+        def snapshot(map_id, files):
+            props = [dict(file_id=f, model_file_id=900 + i) for i, f in enumerate(files)]
+            return dict(map_id=map_id, session="s" * 64, span=1, t_ms=600,
+                        native=dict(status="ok", count=len(files)),
+                        context=dict(status="ok", count=len(files), props=props))
+        snaps = {"a": snapshot(8, [11, 11, 12, None]), "b": snapshot(7, [11, 13, 13])}
+        baseline = dict(kind="baseline", active=[], boundary=[], week=None, week_end=None)
+
+        def build(moment):
+            with mock.patch.object(self.report.world_props, "list_snapshots", return_value=list(snaps)), \
+                    mock.patch.object(self.report.world_props, "load", side_effect=snaps.get), \
+                    mock.patch.object(self.report._Clocks, "context", return_value=moment):
+                report = self.report.build([], variants, decor_root=self.root)
+            return {c["context"]["kind"]: c for c in report["places"][0]["contexts"]}
+        contexts = build(baseline)
+        self.assertEqual(contexts["regular"]["decor_models"], 2)
+        self.assertEqual(contexts["regular"]["decor"][0]["models"], 2)
+        inference = contexts["event"]["not_seen_in_regular"]
+        self.assertIn("inference", inference["decor_basis"])
+        self.assertEqual(inference["decor_models"], [13])
+        # Unknown time keeps the regular decor out of the baseline: nothing is compared.
+        unknown = build(self.report.UNKNOWN_CALENDAR)["event"]["not_seen_in_regular"]
+        self.assertIsNone(unknown["decor_models"])
+        self.assertNotIn("inference", unknown["decor_basis"])
 
     def test_without_the_table_nothing_is_called_regular(self):
         report, places = self.places(None)

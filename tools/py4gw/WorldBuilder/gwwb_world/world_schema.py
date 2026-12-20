@@ -20,6 +20,13 @@ EVENT_MODES = ("off", "peek", "cooperative")
 COMPASS_STATUS = ("declared", "verified")
 SKILL_SLOTS = 8
 
+
+class IncompleteSample(Exception):
+    """Raised by a source whose read is known to be incomplete, for example when
+    the host lists no controlled character while a map is ready. The recorder
+    writes nothing for that sample, keeps the span and track identity, and
+    retries shortly. A long run of them ends the span as a gap."""
+
 LIVING_PROFILE = PROFILE + ("role",)
 SELF_PROFILE = LIVING_PROFILE + ("skillbar", "attributes")
 LIVING_STATE = METRICS + FLAGS + INDIRECT + ("plane", "owner", "allegiance", "casting_skill")

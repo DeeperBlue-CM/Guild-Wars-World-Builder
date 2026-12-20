@@ -216,6 +216,49 @@ class WorldReforgedTest(unittest.TestCase):
         self.assertEqual([(s["map_id"], s["end"]) for s in record["summary"]["spans"]],
                          [(430, "loading"), (431, "stop")])
 
+    def blank(self, on):
+        """A host read that lists no agent at all, the controlled character included."""
+        host = self.host
+        if on:
+            self._kept = (host.groups, host.gadgets, host.items, host.livings.pop(SELF))
+            host.groups, host.gadgets, host.items = {k: [] for k in host.groups}, [], []
+        else:
+            host.groups, host.gadgets, host.items, host.livings[SELF] = self._kept
+
+    def test_empty_host_read_is_skipped_and_every_track_continues(self):
+        # SYN-INCOMPLETE-01: one empty read in a ready map, as seen in field recordings.
+        self.recorder.start()
+
+        def hook(t):
+            if t == 1500:
+                self.blank(True)
+            if t == 2000:
+                self.blank(False)
+        self.run_until(3000, hook=hook)
+        self.assertEqual(self.recorder.state()["incomplete"], 1)
+        record, rows = self.save()
+        self.assertEqual([s["end"] for s in record["summary"]["spans"]], ["stop"])
+        scenes = [r for r in rows if r.get("row") is None]
+        self.assertTrue(all(any(t["kind"] == "self" for t in s["tracks"]) for s in scenes))
+        ids = [sorted(t["id"] for t in s["tracks"]) for s in scenes]
+        self.assertTrue(all(i == ids[0] for i in ids), "a track was split by the empty read")
+        self.assertNotIn(1500, [s["t_ms"] for s in scenes])
+
+    def test_a_long_empty_read_ends_the_span_once(self):
+        self.recorder.start()
+
+        def hook(t):
+            if t == 1500:
+                self.blank(True)
+            if t == 4000:
+                self.blank(False)
+        self.run_until(5500, hook=hook)
+        self.assertGreater(self.recorder.state()["incomplete"], 1)
+        record, rows = self.save()
+        self.assertEqual([s["end"] for s in record["summary"]["spans"]], ["gap", "stop"])
+        scenes = [r for r in rows if r.get("row") is None]
+        self.assertTrue(all(any(t["kind"] == "self" for t in s["tracks"]) for s in scenes))
+
     def test_source_failure_is_a_break_not_a_crash(self):
         self.recorder.start()
 

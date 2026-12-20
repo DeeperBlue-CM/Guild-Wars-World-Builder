@@ -15,7 +15,7 @@ A world session is what one **Start Recording … Stop & Save** produces. It rec
 | State | Per-sample fields (position, health, flags). Stored on first sight, then only as changes. |
 | Event | A discrete host event (skill, attack, damage, effect) with its own source time. Equal-time events are kept separately and in source order. |
 
-**Semantics that every reader must preserve.** `null` means unknown, never zero, false or absent. `left` means the subject is no longer observed, never death or despawn. A track's first row is its first observation, never its spawn. A `break` means nothing is known in between: no path, no presence, no events. Track identifiers carry no identity beyond their span. Repeated models or positions do not prove that two tracks are the same subject.
+**Semantics that every reader must preserve.** `null` means unknown, never zero, false or absent. `left` means the subject is no longer observed, never death or despawn. A track's first row is its first observation, never its spawn. A `break` means nothing is known in between: no path, no presence, no events. A hole in the frame times inside a span (a host read skipped as incomplete, [ADR 0005](adr/0005-incomplete-host-reads.md)) means the same for that moment: missing data, never an empty world. Track identifiers carry no identity beyond their span. Repeated models or positions do not prove that two tracks are the same subject.
 
 ## Files
 

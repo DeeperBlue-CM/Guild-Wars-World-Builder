@@ -301,6 +301,9 @@ class WorldView:
         ui.text_wrapped(f"Largest save backlog {_fmt(_count(state.get('peak_queue')))} rows")
         ui.text_wrapped(f"Slowest sample {_ms(state.get('slowest_sample_ms'))}  ·  "
                         f"Slowest write {_ms(state.get('slowest_write_ms'))}")
+        incomplete = _count(state.get("incomplete"))
+        if incomplete:
+            ui.text_wrapped(f"Incomplete host reads skipped {incomplete:,}. Tracks were kept across them.")
         decor = _count(state.get("decor_maps"))
         if source == "py4gw-reforged" or decor or _count(state.get("decor_failed")):
             ui.text_wrapped(f"Map decor saved for {_fmt(decor)} maps  ·  {_fmt(_count(state.get('decor_props')))} props"

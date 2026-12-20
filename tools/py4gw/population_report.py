@@ -19,6 +19,20 @@ boundary, festival or baseline. Only a regular map seen in a baseline span
 joins the regular population. A span without a clock record, such as every
 recording made before clock records existed, is unknown and stays out of it.
 
+Tracks are not individuals: an agent that leaves the host arrays and comes
+back gets a new track (world_book identity rule), so a long visit splits one
+NPC into many tracks. Each model therefore also reports `at_least`, the most
+tracks of that model present together in one sample. Different tracks in one
+sample are different agents, so it is a lower bound on individuals, never an
+estimate of them. Unknown models give no lower bound.
+
+Decor models are compared by the MapContext facade's `file_id`, never by the
+raw `model_file_id`: in field snapshots `file_id` is shared by props that look
+alike (128 values over 604 props in one outpost) while `model_file_id` is
+nearly unique per prop. That reading is an inference from the values, so the
+basis is written next to the result. A snapshot without file ids gives no
+decor models, not zero models.
+
 The JSON written to --out holds model ids and decor counts taken from the game:
 it stays on this computer. The text printed to the terminal holds counts only.
 """
@@ -36,8 +50,10 @@ from WorldBuilder.gwwb_world import world_clock, world_context, world_props  # n
 from WorldBuilder.gwwb_world.world_store import load_session  # noqa: E402
 
 FORMAT = "gwwb-population"
-VERSION = 2
+VERSION = 3
 SOURCE = "py4gw-reforged"
+DECOR_BASIS = ("decor file ids of this context absent from every baseline snapshot of the regular map; "
+               "file_id read as the shared model id, an inference")
 POPULATION_KINDS = ("npc_minipet", "neutral", "enemy", "ally", "gadget", "item", "spirit_pet", "minion")
 
 
@@ -104,7 +120,7 @@ class _Clocks:
 
 def _entry():
     return dict(map_ids=set(), sessions=set(), frames=0, duration_ms=0, context=None, calendar=None,
-                events=set(), boundary=set(), weeks=set(), kinds=defaultdict(dict), decor=[])
+                events=set(), boundary=set(), weeks=set(), kinds=defaultdict(dict), decor=[], decor_files=set())
 
 
 def _place(places, context, calendar, map_id):
@@ -149,13 +165,18 @@ def build(paths, variants, *, allow_partial=False, decor_root=None, calendar=Non
                 entry["duration_ms"] += max(0, row["t_ms"] - (span_start or 0))
                 continue
             entry["frames"] += 1
+            together = defaultdict(int)
             for track in row.get("tracks", ()):
                 if track["kind"] not in POPULATION_KINDS:
                     continue
                 models = entry["kinds"][track["kind"]]
-                item = models.setdefault(track["model"], dict(tracks=set(), observations=0))
+                item = models.setdefault(track["model"], dict(tracks=set(), observations=0, at_least=0))
                 item["tracks"].add((record["session"], track["id"]))
                 item["observations"] += 1
+                together[track["kind"], track["model"]] += 1
+            for (kind, model), count in together.items():
+                item = entry["kinds"][kind][model]
+                item["at_least"] = max(item["at_least"], count)
     if decor_root is not None:
         for path in world_props.list_snapshots(decor_root):
             try:
@@ -168,9 +189,12 @@ def build(paths, variants, *, allow_partial=False, decor_root=None, calendar=Non
             moment = clocks.context(snap["session"], snap["span"], snap["t_ms"], snap["t_ms"])
             entry = _place(places, context, moment, snap["map_id"])
             entry["map_ids"].add(snap["map_id"])
+            files = {row.get("file_id") for row in snap["context"].get("props") or ()} - {None}
+            entry["decor_files"].update(files)
             entry["decor"].append(dict(map_id=snap["map_id"], native=snap["native"]["count"],
                                        native_status=snap["native"]["status"], context=snap["context"]["count"],
-                                       context_status=snap["context"]["status"]))
+                                       context_status=snap["context"]["status"],
+                                       models=len(files) if files else None))
     report = _finish(places, variants, skipped + clocks.skipped)
     report.update(calendar=dict(status=calendar["status"], clock_conflicts=clocks.conflicts))
     return report
@@ -186,18 +210,22 @@ def _finish(places, variants, skipped):
     for base in sorted(places, key=lambda value: (value is None, value or 0)):
         contexts = []
         regular_models = set()
+        regular_files = set()
         for key, entry in places[base].items():
             if _baseline(key):
                 for models in entry["kinds"].values():
                     regular_models.update(model for model in models if model is not None)
+                regular_files.update(entry["decor_files"])
         for key in sorted(places[base]):
             entry = places[base][key]
             kinds = {}
             for kind, models in sorted(entry["kinds"].items()):
-                rows = [dict(model=model, tracks=len(item["tracks"]), observations=item["observations"])
+                rows = [dict(model=model, tracks=len(item["tracks"]), observations=item["observations"],
+                             at_least=item["at_least"] if model is not None else None)
                         for model, item in models.items()]
                 rows.sort(key=lambda row: (row["model"] is None, row["model"] or 0))
                 kinds[kind] = dict(tracks=sum(row["tracks"] for row in rows),
+                                   at_least=sum(row["at_least"] for row in rows if row["at_least"] is not None),
                                    models=sum(row["model"] is not None for row in rows),
                                    unknown_model_tracks=sum(row["tracks"] for row in rows if row["model"] is None),
                                    by_model=rows)
@@ -207,7 +235,8 @@ def _finish(places, variants, skipped):
             item = dict(context=entry["context"], calendar=calendar, map_ids=sorted(entry["map_ids"]),
                         sessions=len(entry["sessions"]), frames=entry["frames"], duration_ms=entry["duration_ms"],
                         kinds=kinds,
-                        decor=sorted(entry["decor"], key=lambda d: (d["map_id"], d["native"], d["context"])),
+                        decor=sorted(entry["decor"], key=lambda d: (d["map_id"], d["native"] or 0, d["context"] or 0)),
+                        decor_models=len(entry["decor_files"]) if entry["decor_files"] else None,
                         in_regular_baseline=_baseline(key))
             if not _baseline(key):
                 seen = {row["model"] for kind in kinds.values() for row in kind["by_model"] if row["model"] is not None}
@@ -215,7 +244,10 @@ def _finish(places, variants, skipped):
                 item["not_seen_in_regular"] = dict(
                     basis="no baseline session of the regular map saw these models" if regular_models
                     else "no baseline session of the regular map yet",
-                    models=sorted(seen - regular_models) if regular_models else None)
+                    models=sorted(seen - regular_models) if regular_models else None,
+                    decor_basis=DECOR_BASIS if regular_files
+                    else "no decor file ids from a baseline snapshot of the regular map yet",
+                    decor_models=sorted(entry["decor_files"] - regular_files) if regular_files else None)
             contexts.append(item)
         result.append(dict(base_map_id=base, contexts=contexts))
     return dict(format=FORMAT, version=VERSION, source=SOURCE,
@@ -231,7 +263,8 @@ def summary_lines(report):
             context = item["context"]
             label = (f"event {context['event'] or '(unnamed)'}" if context["kind"] == "event"
                      else context["kind"])
-            counts = ", ".join(f"{kind} {data['tracks']} tracks / {data['models']} models"
+            counts = ", ".join(f"{kind} at least {data['at_least']} present / {data['tracks']} tracks / "
+                               f"{data['models']} models"
                                for kind, data in item["kinds"].items()) or "no agents"
             decor = _decor_label(item["decor"])
             lines.append(f"Place {place['base_map_id']} | {label} | calendar {item['calendar']['key']} | "
@@ -248,12 +281,17 @@ def _decor_label(snapshots):
     """
     if not snapshots:
         return "decor unknown (no snapshot)"
-    counts = [d["context"] if d["context"] is not None else d["native"] for d in snapshots]
+    readable = ("ok", "truncated")
+    # A reading that failed or is unsupported reports 0 rows: that is not zero decor.
+    counts = [d["context"] if d.get("context_status") in readable else
+              d["native"] if d.get("native_status") in readable else None for d in snapshots]
     counts = [c for c in counts if type(c) is int]
     if not counts:
         return f"decor unreadable ({len(snapshots)} snapshots)"
     noun = "snapshot" if len(snapshots) == 1 else "snapshots"
-    return f"decor props {max(counts)} (largest of {len(snapshots)} {noun})"
+    models = [d.get("models") for d in snapshots if type(d.get("models")) is int]
+    shapes = f", {max(models)} models" if models else ""
+    return f"decor props {max(counts)}{shapes} (largest of {len(snapshots)} {noun})"
 
 
 def main(argv=None):

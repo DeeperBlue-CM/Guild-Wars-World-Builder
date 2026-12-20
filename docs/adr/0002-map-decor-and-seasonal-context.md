@@ -47,7 +47,7 @@ The owner recorded a festival outpost during Wintersday 2026 and asked that fest
 - The decor read costs host time once per map entry. The reading time is stored and shown as "slowest read" in Details. It must be checked in the field on a crowded outpost before any change to when it runs.
 - `tools/py4gw/population_report.py` writes a private JSON with model ids and prints counts only.
 - The coverage map shows each scope's context. An event variant and its regular map are already separate scopes because their map ids differ.
-- Open: whether `model_file_id` or the facade's `file_id` identifies a decor model across maps, and whether `prop_id` and `prop_index` match. Both stay raw until a field comparison of a festival variant with its regular map after the festival.
+- Open, partly answered: whether `model_file_id` or the facade's `file_id` identifies a decor model across maps, and whether `prop_id` and `prop_index` match. Both stay raw. In 10 field snapshots (20 December 2026), `file_id` was shared by props that look alike, while `model_file_id` was nearly unique per prop. The native and context readings agreed row by row. The population report now compares decor by `file_id` and states that basis ([ADR 0005](0005-incomplete-host-reads.md)). Whether `file_id` is stable across maps still needs the post-festival comparison.
 
 ## Privacy review checklist
 
