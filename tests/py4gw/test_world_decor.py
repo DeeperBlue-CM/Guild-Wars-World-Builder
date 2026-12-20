@@ -281,6 +281,15 @@ class PopulationTests(unittest.TestCase):
         for line in lines:
             line.encode("ascii")
 
+    def test_decor_snapshots_of_one_place_are_never_added_up(self):
+        label = self.report._decor_label
+        snap = dict(map_id=7, native=425, native_status="ok", context=425, context_status="ok")
+        self.assertEqual(label([snap, dict(snap)]), "decor props 425 (largest of 2 snapshots)")
+        self.assertEqual(label([dict(snap, context=None, native=12)]), "decor props 12 (largest of 1 snapshot)")
+        self.assertEqual(label([dict(snap, context=0, native=9)]), "decor props 0 (largest of 1 snapshot)")
+        self.assertEqual(label([]), "decor unknown (no snapshot)")
+        self.assertEqual(label([dict(snap, context=None, native=None)]), "decor unreadable (1 snapshots)")
+
     def test_without_the_table_nothing_is_called_regular(self):
         report, places = self.places(None)
         self.assertEqual(report["variants_table"], "absent")

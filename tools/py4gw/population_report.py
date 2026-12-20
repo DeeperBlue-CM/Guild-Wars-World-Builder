@@ -233,12 +233,27 @@ def summary_lines(report):
                      else context["kind"])
             counts = ", ".join(f"{kind} {data['tracks']} tracks / {data['models']} models"
                                for kind, data in item["kinds"].items()) or "no agents"
-            decor = sum(d["context"] or d["native"] for d in item["decor"])
+            decor = _decor_label(item["decor"])
             lines.append(f"Place {place['base_map_id']} | {label} | calendar {item['calendar']['key']} | "
                          f"{item['sessions']} sessions | "
-                         f"{item['frames']} samples | {counts} | decor props {decor}"
+                         f"{item['frames']} samples | {counts} | {decor}"
                          + ("" if item["in_regular_baseline"] else " | kept out of the regular baseline"))
     return lines
+
+
+def _decor_label(snapshots):
+    """Each snapshot is the same place read again: never add them up.
+
+    No snapshot means decor unknown, not zero decor.
+    """
+    if not snapshots:
+        return "decor unknown (no snapshot)"
+    counts = [d["context"] if d["context"] is not None else d["native"] for d in snapshots]
+    counts = [c for c in counts if type(c) is int]
+    if not counts:
+        return f"decor unreadable ({len(snapshots)} snapshots)"
+    noun = "snapshot" if len(snapshots) == 1 else "snapshots"
+    return f"decor props {max(counts)} (largest of {len(snapshots)} {noun})"
 
 
 def main(argv=None):
