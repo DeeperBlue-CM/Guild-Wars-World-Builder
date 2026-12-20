@@ -120,8 +120,10 @@ class Host:
         return [NS(attribute_id=0, level_base=10, level=12), NS(attribute_id=3, level_base=8, level=8)]
 
     # Native agent module
+    controlled = SELF
+
     def get_controlled_character_id(self):
-        return SELF
+        return self.controlled
 
     def get_target_id(self):
         return self.target
@@ -258,6 +260,30 @@ class WorldReforgedTest(unittest.TestCase):
         self.assertEqual([s["end"] for s in record["summary"]["spans"]], ["gap", "stop"])
         scenes = [r for r in rows if r.get("row") is None]
         self.assertTrue(all(any(t["kind"] == "self" for t in s["tracks"]) for s in scenes))
+
+    def test_an_empty_read_after_loading_is_not_written(self):
+        # SYN-INCOMPLETE-02: after a map load the host lists nothing and the
+        # controlled character is still unknown. No empty frame is written.
+        self.recorder.start()
+
+        def hook(t):
+            if t == 1500:
+                self.host.ready = False
+            if t == 2500:
+                self.host.ready, self.host.map_id = True, 431
+                self.blank(True)
+                self.host.controlled = 0
+            if t == 3000:
+                self.blank(False)
+                self.host.controlled = SELF
+        self.run_until(4500, hook=hook)
+        self.assertGreaterEqual(self.recorder.state()["incomplete"], 1)
+        record, rows = self.save()
+        self.assertEqual([(s["map_id"], s["end"]) for s in record["summary"]["spans"]],
+                         [(430, "loading"), (431, "stop")])
+        scenes = [r for r in rows if r.get("row") is None]
+        self.assertTrue(all(any(t["kind"] == "self" for t in s["tracks"]) for s in scenes))
+        self.assertTrue(any(s["span"] == 2 for s in scenes))
 
     def test_source_failure_is_a_break_not_a_crash(self):
         self.recorder.start()

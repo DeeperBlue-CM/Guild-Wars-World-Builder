@@ -17,9 +17,11 @@ An empty read with the character missing is not evidence of an empty world. Writ
 
 1. **An incomplete read is skipped, not written.**
    - The Reforged source raises `IncompleteSample` when the host names a controlled character that the agent arrays do not list.
+   - It also raises it when a ready map lists no agent of any kind. This happens just after a map load, while the controlled character is not known yet. A ready map always holds the player, so such a read is never an empty world.
    - The recorder writes nothing for that sample. The span and every track continue, and the read is retried after a fifth of the interval.
    - The count is shown in Details as "Incomplete host reads skipped".
    - If the reads stay incomplete, the existing gap rule ends the span (`gap`, more than 3 intervals). A long dropout is never bridged.
+   - Before the first frame of a span there is nothing to bridge. The span then stays open without frames until a complete read arrives or the map changes. A span may therefore hold no frame at all.
    - The session format is unchanged. A skipped sample leaves a hole in the frame times: missing data, never an empty frame.
 2. **Tracks are not individuals.**
    - The population report (format v3) adds `at_least` per model: the most tracks of that model present together in one sample. Its sum over known models is a lower bound on individuals, never an estimate.
@@ -52,9 +54,17 @@ An empty read with the character missing is not evidence of an empty world. Writ
   - **Dialogues and quests.** The Reforged source does not capture them.
   - **Decor ids across maps.** Whether `file_id` is stable from one map to another needs the post-festival comparison.
 
+## Field check (2026-12-20)
+
+One owner recording made after the change: 3.6 minutes, 2 maps, 4 spans, 423 samples.
+
+- No sample without the controlled character was written inside a span. Before the change, 5 of the 12 earlier sessions had 1 to 6 of them, 11 in all.
+- Likely fragments dropped to 29 of 359 tracks (8 %). The earlier sessions had 717 of 2055 (35 %).
+- 2 empty frames remained. Each was the first sample after a map load, with no agent listed and no controlled character named. Decision point 1 now covers that case too (SYN-INCOMPLETE-02).
+
 ## Tests
 
-SYN-INCOMPLETE-01 (`test_world_reforged.py`), SYN-REID-01 (`test_world_decor.py`) and SYN-AUDIT-01 (`test_session_audit.py`), all on invented data.
+SYN-INCOMPLETE-01 and SYN-INCOMPLETE-02 (`test_world_reforged.py`), SYN-REID-01 (`test_world_decor.py`) and SYN-AUDIT-01 (`test_session_audit.py`), all on invented data.
 
 ## Privacy review checklist
 

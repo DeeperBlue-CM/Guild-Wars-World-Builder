@@ -337,6 +337,11 @@ class ReforgedWorld:
                     row = self._object(native, kind)
                     if row is not None:
                         rows.append(row)
+        if not rows:
+            # Just after a map load the host can list nothing at all while the
+            # controlled character is not known yet. A ready map always holds
+            # the player, so this is an incomplete read, not an empty world.
+            raise IncompleteSample
         before = self.book.references()
         tracks, local = self.book.observe(t_ms, rows)
         # Events bind only to handles that kept their track since the previous sample.
