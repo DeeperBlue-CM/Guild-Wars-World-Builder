@@ -1,6 +1,6 @@
 # ADR 0004 · Explored areas on the in-game mission map
 
-**Status:** accepted for implementation, field review pending · **Date:** 20 December 2026 · **Base:** `9ff1c3b` · **Related:** [ADR 0002](0002-map-decor-and-seasonal-context.md), [exploration-mask.md](../exploration-mask.md)
+**Status:** accepted, first field check passed (owner, 20 December 2026), measurements pending · **Date:** 20 December 2026 · **Base:** `9ff1c3b` · **Related:** [ADR 0002](0002-map-decor-and-seasonal-context.md), [exploration-mask.md](../exploration-mask.md)
 
 ADR 0003 (calendar context) is independent. The map layer does not use the calendar: it shows places, not seasons.
 
@@ -58,6 +58,8 @@ The owner found the offline coverage page hard to use and asked for the explored
   - merging the cells into rectangles took under 1 ms.
 
 ## Open points for field review
+
+First field check, 20 December 2026: the owner installed the layer and reported that it works on the mission map. No measured values were sent back yet.
 
 - **Alignment and fill.** The retained primitives are assumed to be filled polygons in game units, like Py4GW's terrain. Check that the layer sits on the paths you walked at several zoom levels, and that it is filled rather than outlined.
 - **Draw cost.** Details shows the slowest draw in ms.
