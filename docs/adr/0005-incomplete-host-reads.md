@@ -71,6 +71,7 @@ Two owner recordings with SYN-INCOMPLETE-02 loaded: 19 spans over 9 maps, 191 sa
 - One sample in each recording had no player: the first sample after a load, listing 35 of 77 and 33 agents. It is a partial read, not the crowd. Decision point 1 now skips any read without the player once the host has named it (SYN-INCOMPLETE-03).
 - Spans of about 60 ms with no frame appear between a load and an instance reset. The host briefly reports the new map with the old instance uptime. They carry no observation and are kept as written.
 - An earlier test ran the previous build: the widget had not been reloaded. Details now shows the build id and when it was loaded, and warns when the files on disk changed (SYN-BUILD-01).
+- With SYN-INCOMPLETE-03 loaded, one more recording (6 spans, 3 maps, 36 samples) wrote no empty frame, no sample without the player and no likely fragment. On the last map the first frame came 1.3 s after the span opened, with the full crowd.
 
 ## Tests
 
