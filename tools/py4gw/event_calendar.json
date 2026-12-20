@@ -1,0 +1,290 @@
+{
+  "format": "gwwb-calendar",
+  "version": 1,
+  "status": "declared",
+  "timezone": "UTC",
+  "rules": {
+    "boundary_margin_minutes": 120,
+    "weekly_reset": {"weekday": "monday", "time": "15:00"}
+  },
+  "sources": [
+    {
+      "id": "gww-calendar",
+      "title": "Template:Special events calendar",
+      "url": "https://wiki.guildwars.com/wiki/Template:Special_events_calendar",
+      "revision": 2703986,
+      "revision_time": "2025-04-07T14:45:36Z",
+      "retrieved": "2026-12-20",
+      "license": "GFDL 1.3 or later (Guild Wars Wiki original content)"
+    },
+    {
+      "id": "gww-special-event",
+      "title": "Special event",
+      "url": "https://wiki.guildwars.com/wiki/Special_event",
+      "revision": 2723364,
+      "revision_time": "2026-03-28T00:07:48Z",
+      "retrieved": "2026-12-20",
+      "license": "GFDL 1.3 or later (Guild Wars Wiki original content)"
+    },
+    {
+      "id": "gww-wintersday",
+      "title": "Wintersday",
+      "url": "https://wiki.guildwars.com/wiki/Wintersday",
+      "revision": 2735816,
+      "revision_time": "2026-07-26T12:24:43Z",
+      "retrieved": "2026-12-20",
+      "license": "GFDL 1.3 or later (Guild Wars Wiki original content)"
+    },
+    {
+      "id": "gww-halloween",
+      "title": "Halloween",
+      "url": "https://wiki.guildwars.com/wiki/Halloween",
+      "revision": 2691200,
+      "revision_time": "2023-11-02T23:34:39Z",
+      "retrieved": "2026-12-20",
+      "license": "GFDL 1.3 or later (Guild Wars Wiki original content)"
+    },
+    {
+      "id": "gww-canthan-new-year",
+      "title": "Canthan New Year",
+      "url": "https://wiki.guildwars.com/wiki/Canthan_New_Year",
+      "revision": 2719077,
+      "revision_time": "2026-01-27T14:15:31Z",
+      "retrieved": "2026-12-20",
+      "license": "GFDL 1.3 or later (Guild Wars Wiki original content)"
+    },
+    {
+      "id": "gww-dragon-festival",
+      "title": "Dragon Festival",
+      "url": "https://wiki.guildwars.com/wiki/Dragon_Festival",
+      "revision": 2706153,
+      "revision_time": "2025-05-07T07:18:11Z",
+      "retrieved": "2026-12-20",
+      "license": "GFDL 1.3 or later (Guild Wars Wiki original content)"
+    },
+    {
+      "id": "gww-weekly",
+      "title": "Weekly bonuses and Nicholas the Traveler",
+      "url": "https://wiki.guildwars.com/wiki/Weekly_bonuses",
+      "revision": 2707003,
+      "revision_time": "2025-05-22T17:55:09Z",
+      "retrieved": "2026-12-20",
+      "license": "GFDL 1.3 or later (Guild Wars Wiki original content)"
+    },
+    {
+      "id": "official-events",
+      "title": "Guild Wars events (official site)",
+      "url": "https://www.guildwars.com/en/events/",
+      "revision": null,
+      "revision_time": null,
+      "retrieved": "2026-12-20",
+      "license": "ArenaNet content, facts only, not copied"
+    }
+  ],
+  "events": [
+    {
+      "id": "canthan-new-year",
+      "name": "Canthan New Year",
+      "size": "major",
+      "start": "01-31T20:00",
+      "end": "02-07T20:00",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": [
+        {"name": "Kamadan, Jewel of Istan", "change": "decorated", "source": "gww-canthan-new-year"},
+        {"name": "Lion's Arch", "change": "decorated", "source": "gww-canthan-new-year"},
+        {"name": "Shing Jea Monastery", "change": "decorated", "source": "gww-canthan-new-year"},
+        {"name": "Sunqua Vale", "change": "festival_npcs", "source": "gww-canthan-new-year"},
+        {"name": "Plains of Jarin", "change": "festival_npcs", "source": "gww-canthan-new-year"},
+        {"name": "Shing Jea Boardwalk", "change": "opened", "source": "gww-canthan-new-year"},
+        {"name": "Dragon Arena", "change": "opened", "source": "gww-canthan-new-year"},
+        {"name": "Rollerbeetle Racing", "change": "opened", "source": "gww-canthan-new-year"}
+      ]
+    },
+    {
+      "id": "lucky-treats-week",
+      "name": "Lucky Treats Week",
+      "size": "minor",
+      "start": "03-14T19:00",
+      "end": "03-21T19:00",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": []
+    },
+    {
+      "id": "april-fools-day",
+      "name": "April Fools' Day",
+      "size": "minor",
+      "start": "04-01T07:01",
+      "end": "04-02T07:01",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": []
+    },
+    {
+      "id": "sweet-treats-week",
+      "name": "Sweet Treats Week",
+      "size": "minor",
+      "start": "04-10T19:00",
+      "end": "04-17T19:00",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": []
+    },
+    {
+      "id": "anniversary-celebration",
+      "name": "Anniversary Celebration",
+      "size": "minor",
+      "start": "04-15T19:00",
+      "end": "05-06T19:00",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": [
+        {"name": "Shing Jea Boardwalk", "change": "opened", "source": "gww-special-event"}
+      ]
+    },
+    {
+      "id": "dragon-festival",
+      "name": "Dragon Festival",
+      "size": "major",
+      "start": "06-27T19:00",
+      "end": "07-04T19:00",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": [
+        {"name": "Shing Jea Monastery", "change": "decorated", "source": "gww-dragon-festival"},
+        {"name": "Shing Jea Boardwalk", "change": "opened", "source": "gww-special-event"}
+      ]
+    },
+    {
+      "id": "wintersday-in-july",
+      "name": "Wintersday in July",
+      "size": "minor",
+      "start": "07-24T19:00",
+      "end": "07-31T19:00",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": []
+    },
+    {
+      "id": "wayfarers-reverie",
+      "name": "Wayfarer's Reverie",
+      "size": "minor",
+      "start": "08-25T19:00",
+      "end": "09-01T19:00",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": []
+    },
+    {
+      "id": "pirate-week",
+      "name": "Pirate Week",
+      "size": "minor",
+      "start": "09-13T19:00",
+      "end": "09-20T19:00",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": [
+        {"name": "*", "change": "npc_appearance", "source": "gww-special-event"}
+      ]
+    },
+    {
+      "id": "breast-cancer-awareness-month",
+      "name": "Breast Cancer Awareness Month",
+      "size": "minor",
+      "start": "10-01T07:01",
+      "end": "11-01T08:01",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": []
+    },
+    {
+      "id": "halloween",
+      "name": "Halloween",
+      "size": "major",
+      "start": "10-18T19:00",
+      "end": "11-02T08:01",
+      "source": "gww-calendar",
+      "phases": [
+        {"id": "finale", "start": "10-31T07:01", "end": "11-01T07:01", "every_minutes": 180,
+         "source": "gww-halloween"},
+        {"id": "trailing-npcs", "start": "11-02T08:01", "end": "11-08T20:00", "source": "gww-halloween"}
+      ],
+      "areas": [
+        {"name": "Lion's Arch", "change": "decorated", "source": "gww-halloween"},
+        {"name": "Kamadan, Jewel of Istan", "change": "decorated", "source": "gww-halloween"},
+        {"name": "Droknar's Forge", "change": "decorated", "source": "gww-halloween"},
+        {"name": "Tomb of the Primeval Kings", "change": "decorated", "source": "gww-halloween"},
+        {"name": "*", "change": "npc_appearance", "source": "gww-halloween"}
+      ]
+    },
+    {
+      "id": "special-treats-week",
+      "name": "Special Treats Week",
+      "size": "minor",
+      "start": "11-21T20:00",
+      "end": "11-28T20:00",
+      "source": "gww-calendar",
+      "phases": [],
+      "areas": []
+    },
+    {
+      "id": "wintersday",
+      "name": "Wintersday",
+      "size": "major",
+      "start": "12-19T20:00",
+      "end": "01-02T20:00",
+      "source": "gww-calendar",
+      "phases": [
+        {"id": "rift-warden", "start": "12-20T20:00", "end": "01-02T20:00", "source": "gww-wintersday",
+         "note": "End not stated by the source; assumed equal to the event end."},
+        {"id": "finale", "start": "01-01T08:01", "end": "01-02T08:01", "every_minutes": 180,
+         "source": "gww-wintersday"},
+        {"id": "trailing-npcs", "start": "01-02T20:00", "end": "01-09T20:00", "source": "gww-wintersday"}
+      ],
+      "areas": [
+        {"name": "Ascalon City", "change": "decorated_variant", "source": "gww-wintersday"},
+        {"name": "Lion's Arch", "change": "decorated_variant", "source": "gww-wintersday"},
+        {"name": "Droknar's Forge", "change": "decorated_variant", "source": "gww-wintersday"},
+        {"name": "Kamadan, Jewel of Istan", "change": "decorated_variant", "source": "gww-wintersday"},
+        {"name": "Eye of the North (outpost)", "change": "decorated_variant", "source": "gww-wintersday"}
+      ]
+    }
+  ],
+  "overrides": [],
+  "conflicts": [
+    {
+      "event": "anniversary-celebration",
+      "field": "start",
+      "values": [
+        {"value": "04-15T19:00", "source": "gww-calendar"},
+        {"value": "04-22T19:00", "source": "gww-special-event"}
+      ],
+      "resolution": "Earlier start kept so that the window is wider. Owner review needed."
+    },
+    {
+      "event": "*",
+      "field": "time",
+      "values": [
+        {"value": "fixed UTC times", "source": "gww-calendar"},
+        {"value": "noon Pacific time, which moves by one hour with daylight saving", "source": "official-events"}
+      ],
+      "resolution": "The boundary margin covers the one-hour difference. Spans inside it are never baseline."
+    },
+    {
+      "event": "*",
+      "field": "year",
+      "values": [
+        {"value": "same dates every year", "source": "gww-calendar"},
+        {"value": "no per-year page for Wintersday 2026 at retrieval", "source": "gww-wintersday"}
+      ],
+      "resolution": "Dates apply to every year until a dated override is reviewed."
+    }
+  ],
+  "gaps": [
+    "Phases and NPC presence windows are documented only for Wintersday and Halloween.",
+    "Area lists are wiki statements, not observations. They are not complete and carry no map ids.",
+    "Daily rotations (Zaishen missions, bounties, vanquishes, combat) are not covered.",
+    "Unscheduled events, redux repeats and maintenance changes need dated overrides."
+  ]
+}

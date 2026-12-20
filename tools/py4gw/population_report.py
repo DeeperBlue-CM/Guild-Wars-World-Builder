@@ -2,6 +2,7 @@
 
 Usage:
   python -B tools/py4gw/population_report.py [MANIFEST ...] [--home DIR] [--out FILE] [--allow-partial]
+                                             [--calendar FILE]
 
 Without MANIFEST it reads every saved and partial session under
 <home>/sessions/py4gw-reforged. <home> defaults to %LOCALAPPDATA%/GWWB.
@@ -12,22 +13,30 @@ on a festival variant (for example a Wintersday outpost) are kept in their own
 context and never added to the regular population of the same place. Without
 the table every context is "unknown": nothing is assumed regular.
 
+Each span also gets a calendar context (ADR 0003) from its clock record
+(world_clock) and the declared event calendar (event_calendar.json): unknown,
+boundary, festival or baseline. Only a regular map seen in a baseline span
+joins the regular population. A span without a clock record, such as every
+recording made before clock records existed, is unknown and stays out of it.
+
 The JSON written to --out holds model ids and decor counts taken from the game:
 it stays on this computer. The text printed to the terminal holds counts only.
 """
 import argparse
 from collections import defaultdict
+from datetime import timedelta
 import json
 import os
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from WorldBuilder.gwwb_world import world_context, world_props  # noqa: E402
+import event_calendar  # noqa: E402
+from WorldBuilder.gwwb_world import world_clock, world_context, world_props  # noqa: E402
 from WorldBuilder.gwwb_world.world_store import load_session  # noqa: E402
 
 FORMAT = "gwwb-population"
-VERSION = 1
+VERSION = 2
 SOURCE = "py4gw-reforged"
 POPULATION_KINDS = ("npc_minipet", "neutral", "enemy", "ally", "gadget", "item", "spirit_pet", "minion")
 
@@ -41,13 +50,79 @@ def _manifests(root):
     return found
 
 
-def _context_key(context):
-    return (context["kind"], context["event"] or "")
+UNKNOWN_CALENDAR = dict(kind="unknown", active=[], boundary=[], week=None, week_end=None)
 
 
-def build(paths, variants, *, allow_partial=False, decor_root=None):
-    places = defaultdict(lambda: defaultdict(lambda: dict(map_ids=set(), sessions=set(), frames=0, duration_ms=0,
-                                                         context=None, kinds=defaultdict(dict), decor=[])))
+def _context_key(context, calendar):
+    return (context["kind"], context["event"] or "", event_calendar.key(calendar))
+
+
+def _span_ends(rows):
+    """Last time of each span: its break row, or its last row when it never closed."""
+    ends, current = {}, None
+    for row in rows:
+        if row.get("row") == "span":
+            current = row["span"]
+            ends[current] = row["t_ms"]
+        elif current is not None and type(row.get("t_ms")) is int:
+            ends[current] = max(ends[current], row["t_ms"])
+            if row.get("row") == "break":
+                current = None
+    return ends
+
+
+class _Clocks:
+    """Clock records read beside each session: <sessions>/<source>/clock next to saved/ and partial/."""
+
+    def __init__(self, paths, calendar):
+        self.calendar = calendar
+        self.records, self.conflicts, self.skipped = {}, 0, 0
+        clashes = set()
+        for root in sorted({Path(path).parent.parent for path in paths}):
+            records, conflicts, skipped = world_clock.index(root)
+            self.conflicts += conflicts
+            self.skipped += skipped
+            for key, body in records.items():
+                if key in self.records and self.records[key] != body:
+                    clashes.add(key)
+                self.records.setdefault(key, body)
+        for key in clashes:
+            del self.records[key]
+        self.conflicts += len(clashes)
+
+    def context(self, session, span, t_ms, end_ms):
+        clock = self.records.get((session, span))
+        if clock is None or clock["clock"] != "system":
+            return UNKNOWN_CALENDAR
+        if clock["t_ms"] != t_ms:
+            self.conflicts += 1    # Names another span time: never trusted.
+            return UNKNOWN_CALENDAR
+        start = world_clock.parse(clock["utc"])
+        return event_calendar.span_context(start, start + timedelta(milliseconds=max(0, end_ms - t_ms)),
+                                           self.calendar)
+
+
+def _entry():
+    return dict(map_ids=set(), sessions=set(), frames=0, duration_ms=0, context=None, calendar=None,
+                events=set(), boundary=set(), weeks=set(), kinds=defaultdict(dict), decor=[])
+
+
+def _place(places, context, calendar, map_id):
+    base = context["base_map_id"] if context["base_map_id"] is not None else map_id
+    entry = places[base][_context_key(context, calendar)]
+    entry["context"] = context
+    entry["calendar"] = calendar["kind"]
+    entry["events"].update((row["event"], row["phase"] or "") for row in calendar["active"])
+    entry["boundary"].update(calendar["boundary"])
+    entry["weeks"].update(week for week in (calendar["week"], calendar.get("week_end")) if week)
+    return entry
+
+
+def build(paths, variants, *, allow_partial=False, decor_root=None, calendar=None):
+    if calendar is None:
+        calendar = event_calendar.load()
+    clocks = _Clocks(paths, calendar)
+    places = defaultdict(lambda: defaultdict(_entry))
     skipped = 0
     for path in paths:
         partial = Path(path).parent.name == "partial"
@@ -56,16 +131,17 @@ def build(paths, variants, *, allow_partial=False, decor_root=None):
         except (OSError, ValueError):
             skipped += 1
             continue
+        ends = _span_ends(rows)
         span_map = span_start = None
+        span_calendar = UNKNOWN_CALENDAR
         for row in rows:
             kind = row.get("row")
             if kind == "span":
                 span_map, span_start = row.get("map_id"), row["t_ms"]
+                span_calendar = clocks.context(record["session"], row["span"], span_start, ends[row["span"]])
                 continue
             context = world_context.classify(span_map, variants)
-            base = context["base_map_id"] if context["base_map_id"] is not None else span_map
-            entry = places[base][_context_key(context)]
-            entry["context"] = context
+            entry = _place(places, context, span_calendar, span_map)
             if span_map is not None:
                 entry["map_ids"].add(span_map)
             entry["sessions"].add(record["session"])
@@ -88,14 +164,21 @@ def build(paths, variants, *, allow_partial=False, decor_root=None):
                 skipped += 1
                 continue
             context = world_context.classify(snap["map_id"], variants)
-            base = context["base_map_id"] if context["base_map_id"] is not None else snap["map_id"]
-            entry = places[base][_context_key(context)]
-            entry["context"] = context
+            # Decor is read once, at the span start.
+            moment = clocks.context(snap["session"], snap["span"], snap["t_ms"], snap["t_ms"])
+            entry = _place(places, context, moment, snap["map_id"])
             entry["map_ids"].add(snap["map_id"])
             entry["decor"].append(dict(map_id=snap["map_id"], native=snap["native"]["count"],
                                        native_status=snap["native"]["status"], context=snap["context"]["count"],
                                        context_status=snap["context"]["status"]))
-    return _finish(places, variants, skipped)
+    report = _finish(places, variants, skipped + clocks.skipped)
+    report.update(calendar=dict(status=calendar["status"], clock_conflicts=clocks.conflicts))
+    return report
+
+
+def _baseline(key):
+    """Regular map for the host and baseline time for the calendar."""
+    return key[0] == "regular" and key[2] == "baseline"
 
 
 def _finish(places, variants, skipped):
@@ -104,7 +187,7 @@ def _finish(places, variants, skipped):
         contexts = []
         regular_models = set()
         for key, entry in places[base].items():
-            if key[0] == "regular":
+            if _baseline(key):
                 for models in entry["kinds"].values():
                     regular_models.update(model for model in models if model is not None)
         for key in sorted(places[base]):
@@ -118,16 +201,20 @@ def _finish(places, variants, skipped):
                                    models=sum(row["model"] is not None for row in rows),
                                    unknown_model_tracks=sum(row["tracks"] for row in rows if row["model"] is None),
                                    by_model=rows)
-            item = dict(context=entry["context"], map_ids=sorted(entry["map_ids"]), sessions=len(entry["sessions"]),
-                        frames=entry["frames"], duration_ms=entry["duration_ms"], kinds=kinds,
+            calendar = dict(kind=entry["calendar"], key=key[2], boundary=sorted(entry["boundary"]),
+                            events=[dict(event=event, phase=phase or None) for event, phase in sorted(entry["events"])],
+                            weeks=sorted(entry["weeks"]))
+            item = dict(context=entry["context"], calendar=calendar, map_ids=sorted(entry["map_ids"]),
+                        sessions=len(entry["sessions"]), frames=entry["frames"], duration_ms=entry["duration_ms"],
+                        kinds=kinds,
                         decor=sorted(entry["decor"], key=lambda d: (d["map_id"], d["native"], d["context"])),
-                        in_regular_baseline=key[0] == "regular")
-            if key[0] == "event":
+                        in_regular_baseline=_baseline(key))
+            if not _baseline(key):
                 seen = {row["model"] for kind in kinds.values() for row in kind["by_model"] if row["model"] is not None}
                 # An inference, never a fact: absence from regular sessions is not proof.
                 item["not_seen_in_regular"] = dict(
-                    basis="no regular session of this place saw these models" if regular_models
-                    else "no regular session of this place yet",
+                    basis="no baseline session of the regular map saw these models" if regular_models
+                    else "no baseline session of the regular map yet",
                     models=sorted(seen - regular_models) if regular_models else None)
             contexts.append(item)
         result.append(dict(base_map_id=base, contexts=contexts))
@@ -137,7 +224,8 @@ def _finish(places, variants, skipped):
 
 
 def summary_lines(report):
-    lines = [f"Festival variant table: {report['variants_table']}. Inputs skipped: {report['skipped_inputs']}."]
+    lines = [f"Festival variant table: {report['variants_table']}. Calendar: {report['calendar']['status']}. "
+             f"Clock conflicts: {report['calendar']['clock_conflicts']}. Inputs skipped: {report['skipped_inputs']}."]
     for place in report["places"]:
         for item in place["contexts"]:
             context = item["context"]
@@ -146,7 +234,8 @@ def summary_lines(report):
             counts = ", ".join(f"{kind} {data['tracks']} tracks / {data['models']} models"
                                for kind, data in item["kinds"].items()) or "no agents"
             decor = sum(d["context"] or d["native"] for d in item["decor"])
-            lines.append(f"Place {place['base_map_id']} | {label} | {item['sessions']} sessions | "
+            lines.append(f"Place {place['base_map_id']} | {label} | calendar {item['calendar']['key']} | "
+                         f"{item['sessions']} sessions | "
                          f"{item['frames']} samples | {counts} | decor props {decor}"
                          + ("" if item["in_regular_baseline"] else " | kept out of the regular baseline"))
     return lines
@@ -158,7 +247,13 @@ def main(argv=None):
     parser.add_argument("--home")
     parser.add_argument("--out")
     parser.add_argument("--allow-partial", action="store_true")
+    parser.add_argument("--calendar", default=str(event_calendar.DEFAULT))
     args = parser.parse_args(argv)
+    try:
+        calendar = event_calendar.load(args.calendar)
+    except (OSError, ValueError):
+        print("Cannot read the event calendar.", file=sys.stderr)
+        return 2
     if args.home:
         home = Path(args.home)
     elif os.environ.get("LOCALAPPDATA"):
@@ -168,7 +263,8 @@ def main(argv=None):
         return 2
     root = home / "sessions" / SOURCE
     paths = args.manifests or _manifests(root)
-    report = build(paths, world_context.load(home), allow_partial=args.allow_partial, decor_root=root)
+    report = build(paths, world_context.load(home), allow_partial=args.allow_partial, decor_root=root,
+                   calendar=calendar)
     out = Path(args.out) if args.out else home / "reports" / "population.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     temp = out.with_name(out.name + ".tmp")

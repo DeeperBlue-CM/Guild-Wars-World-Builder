@@ -9,6 +9,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import time
 
 from .board import _publish, _read
 from .world_recorder import RecorderBusy, WorldRecorder
@@ -92,7 +93,7 @@ def live_source(home):
                           skillbar=skillbar, party=party, events=events, item_api=_native(host, "PyItem"),
                           effects=getattr(host, "Effects", None), skill=getattr(host, "Skill", None),
                           system=system, local_names=_local_names(home),
-                          props=HostProps.from_host(_native(host, "PyMap")))
+                          props=HostProps.from_host(_native(host, "PyMap")), utc=time.time)
     # Festival map variants, as the host lists them, for offline seasonal context.
     refresh_from_host(home, world.map_name)
     return world

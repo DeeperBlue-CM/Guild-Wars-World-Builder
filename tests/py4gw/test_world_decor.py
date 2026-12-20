@@ -69,14 +69,20 @@ class FakeContext:
 class DecorWorld(SyntheticWorld):
     """The synthetic world plus a decor reader, as ReforgedWorld offers in game."""
 
-    def __init__(self, clock, reader):
+    def __init__(self, clock, reader, utc=None):
         super().__init__(clock)
         self.map_props = reader
+        if utc is not None:
+            self.utc_now = utc
 
 
-def run(home, reader, until=8000, step=500):
+# 1 March 2027 12:00 UTC: outside every declared event window (SYN-SEASON-01 baseline).
+BASELINE_UTC = 1803902400.0
+
+
+def run(home, reader, until=8000, step=500, utc=None):
     clock = Clock()
-    recorder = WorldRecorder(DecorWorld(clock.elapsed, reader), home, clock=clock.seconds)
+    recorder = WorldRecorder(DecorWorld(clock.elapsed, reader, utc), home, clock=clock.seconds)
     recorder.start()
     while clock.ms < until:
         clock.ms += step
@@ -239,7 +245,7 @@ class PopulationTests(unittest.TestCase):
         import population_report
         self.report = population_report
         reader = world_props.HostProps(FakeMap([(1, 0.0, 0.0, 0.0, False, 0)]), None)
-        self.recorder = run(self.home, reader)
+        self.recorder = run(self.home, reader, utc=lambda: BASELINE_UTC)
         self.recorder.close()
         self.root = self.home / "sessions" / "synthetic"
         self.paths = population_report._manifests(self.root)

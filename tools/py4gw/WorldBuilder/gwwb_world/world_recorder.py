@@ -13,7 +13,7 @@ from pathlib import Path
 import threading
 import time
 
-from . import world_props
+from . import world_clock, world_props
 from .board import _locked
 from .visit import MAX_BYTES
 from .world_delta import SessionCodec
@@ -131,6 +131,8 @@ class WorldRecorder:
         self.props_maps = set()
         self.props_saved = self.props_failed = self.props_count = 0
         self.props_slowest_ms = 0.0
+        # Wall-clock records of span starts (ADR 0003). Unknown when not saved.
+        self.clock_saved = self.clock_failed = self.clock_unknown = 0
 
     @property
     def locked(self):
@@ -358,6 +360,7 @@ class WorldRecorder:
             self._emit(opened)
             self.span_start, self.span_map, self.span_instance, self.frame_t = now, map_id, instance, None
             self._snapshot_props(now, map_id, opened["span"])
+            self._stamp_clock(now, opened["span"])
             if map_id not in self.maps_seen:
                 self.maps_seen.append(map_id)
         if self.frame_t is not None and now - self.frame_t < self.interval_ms:
@@ -416,6 +419,28 @@ class WorldRecorder:
         else:
             self.props_failed += 1
 
+    def _stamp_clock(self, t, span):
+        """UTC minute of a span start, for the calendar context. Never ends the recording."""
+        utc_now = getattr(self.source, "utc_now", None)
+        if not callable(utc_now):
+            return
+        status, utc = world_clock.read(utc_now)
+        if status != "system":
+            self.clock_unknown += 1
+        try:
+            data = world_clock.record(source=self.source.source, session=self.journal.session, span=span,
+                                      t_ms=t, status=status, utc=utc)
+        except ValueError:
+            self.clock_failed += 1
+            return
+        self.pool.submit(world_clock.write, self.root, data).add_done_callback(self._clock_written)
+
+    def _clock_written(self, future):
+        if future.exception() is None:
+            self.clock_saved += 1
+        else:
+            self.clock_failed += 1
+
     # State -----------------------------------------------------------------
 
     def state(self):
@@ -437,6 +462,7 @@ class WorldRecorder:
             busy=self._guard is None,
             decor_maps=self.props_saved, decor_failed=self.props_failed, decor_props=self.props_count,
             decor_slowest_ms=self.props_slowest_ms,
+            clock_spans=self.clock_saved, clock_failed=self.clock_failed, clock_unknown=self.clock_unknown,
             last_saved=self.last_saved, message=self.message, error=self.error,
         )
 
