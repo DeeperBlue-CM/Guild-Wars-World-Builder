@@ -14,6 +14,7 @@ The World Recorder notes what your game client shows around you while you play: 
 | Status | One of the states below. Each has a text marker, so it does not depend on color. |
 | Seen in last sample | Counts from the most recent sample only, not totals. **NPCs or minipets** cannot be told apart reliably. **Allies** includes neutral characters. **Summons** covers spirits, pets and minions. **Objects** covers gadgets and items on the ground. |
 | Events | Events recorded so far in this recording. |
+| Map layer | **Map layer: On** paints, on the game's mission map (U): `[#] walked` (teal) for places walked in saved recordings, `[.] compass range` (pale blue) for places only within compass range, `[+] new` (gold) for places walked in this recording and never before. Anything else stays unpainted: unknown, not unexplored. Press the button to turn it off; the choice is kept. Shown only inside Py4GW. |
 | Coverage | **Coverage unknown** unless a real total is available. **Coverage Map** builds a page from your saved recordings and opens it in your browser. A blank area means no evidence, not an empty place. A festival outpost is labelled with its event and shown apart from the regular town. |
 
 A dash (**—**) means the value is unknown. It is never a hidden zero.

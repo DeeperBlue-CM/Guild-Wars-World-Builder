@@ -39,14 +39,19 @@ def open_file(path):
 
 
 def _preferences(home):
+    """Known, valid keys only: a damaged file means the defaults."""
     try:
         raw = _read(home / PREFERENCES, 4096)
         value = json.loads(raw) if raw else {}
-        if type(value) is dict and value.get("mode") in ("live", "simulation"):
-            return value
     except (OSError, ValueError):
-        pass
-    return {}
+        return {}
+    result = {}
+    if type(value) is dict:
+        if value.get("mode") in ("live", "simulation"):
+            result["mode"] = value["mode"]
+        if type(value.get("map_layer")) is bool:
+            result["map_layer"] = value["map_layer"]
+    return result
 
 
 def _save_preferences(home, value):
@@ -116,8 +121,15 @@ def simulation_source():
     return SyntheticWorld(_Clock().elapsed, restart_on_session=True)
 
 
+def host_painter():
+    """The Py4GW mission map painter. Raises outside the host."""
+    from .world_overlay_host import MissionMapPainter
+    return MissionMapPainter.from_host()
+
+
 class WorldApp:
-    def __init__(self, home, *, live_factory=live_source, legacy_factory=None, opener=open_file):
+    def __init__(self, home, *, live_factory=live_source, legacy_factory=None, opener=open_file,
+                 painter_factory=host_painter):
         from .world_view import WorldView
         self.home = Path(home)
         self.home.mkdir(parents=True, exist_ok=True)
@@ -132,6 +144,8 @@ class WorldApp:
         self.opener = opener
         self._coverage_pool = None
         self._coverage_job = None
+        self.painter_factory = painter_factory
+        self.overlay = None
         mode = _preferences(self.home).get("mode", "live")
         self._open(mode)
         self.snapshot = self._state()
@@ -154,6 +168,21 @@ class WorldApp:
         except (OSError, ValueError):
             self.recorder = None
             self.notice = _MESSAGES["storage"]
+        self._open_overlay(source)
+
+    def _open_overlay(self, source):
+        """Mission map layer: in game only, never for the simulation."""
+        from .world_overlay import ExplorationOverlay
+        painter = None
+        if getattr(source, "source", None) == "py4gw-reforged" and self.painter_factory is not None:
+            try:
+                painter = self.painter_factory()
+            except Exception:
+                painter = None
+        enabled = _preferences(self.home).get("map_layer", True)
+        root = self._sessions_root()
+        cache = self.home / "cache" / "map-layer" / root.name
+        self.overlay = ExplorationOverlay(root, painter, enabled=enabled, cache_dir=cache)
 
     def _switch(self, mode):
         recorder = self.recorder
@@ -163,8 +192,22 @@ class WorldApp:
             recorder.close()
         self.recorder = None
         self.notice = ""
-        _save_preferences(self.home, {"mode": mode})
+        if self.overlay is not None:
+            self.overlay.close()
+            self.overlay = None
+        preferences = _preferences(self.home)
+        preferences["mode"] = mode
+        _save_preferences(self.home, preferences)
         self._open(mode)
+
+    def _toggle_map_layer(self):
+        overlay = self.overlay
+        if overlay is None or overlay.painter is None or overlay.failure is not None:
+            return
+        overlay.set_enabled(not overlay.enabled)
+        preferences = _preferences(self.home)
+        preferences["map_layer"] = overlay.enabled
+        _save_preferences(self.home, preferences)
 
     def open_legacy(self):
         """Open the legacy visit-plan notebook if it is closed; return it or None."""
@@ -222,7 +265,11 @@ class WorldApp:
                     self._toggle_legacy()
                 elif action == "coverage":
                     self._start_coverage()
+                elif action == "map_layer":
+                    self._toggle_map_layer()
             self._poll_coverage()
+            if self.overlay is not None:
+                self.overlay.tick(self.recorder)
         except Exception:
             self.actions.clear()
             if self.recorder is not None:
@@ -279,6 +326,8 @@ class WorldApp:
         if self.notice:
             state["message"] = (state.get("message") + " " if state.get("message") else "") + self.notice
         state.update(legacy_open=self.legacy is not None, live_available=self.live_available)
+        if self.overlay is not None:
+            state.update(self.overlay.state())
         return state
 
     def draw(self, ui):
@@ -288,6 +337,8 @@ class WorldApp:
             self.actions.append(action[0] if type(action) is tuple else action)
         if self.legacy is not None:
             self.legacy.draw(ui)
+        if self.overlay is not None:
+            self.overlay.draw()
 
     def close(self):
         """Close everything. Raises, keeping what failed, when a save cannot finish."""
@@ -297,5 +348,8 @@ class WorldApp:
             # Reading saved files only: an unfinished page is simply not opened.
             self._coverage_pool.shutdown(wait=False, cancel_futures=True)
             self._coverage_pool = self._coverage_job = None
+        if self.overlay is not None:
+            self.overlay.close()
+            self.overlay = None
         if self.recorder is not None:
             self.recorder.close()

@@ -94,6 +94,20 @@ The build and the page live in `gwwb_world.world_coverage`, standard library onl
 
 For the same folder content the bytes equal those of the CLI run on the same manifests with `--allow-partial`.
 
+### Mission map layer (widget)
+
+`gwwb_world.world_overlay` turns the same evidence into three flat layers for the game's mission map, merging every plane of a map:
+
+- `walked` is the cells with traversal;
+- `compass` is the cells with potential only;
+- `new` is the cells walked in the recording in progress and absent from `walked`.
+
+`read_history(sessions_root, map_id, *, max_sessions=500, cache_dir=None)` reads the saved manifests whose spans list the map, then partial ones as `build_local_map` does. It keeps `walked`, `compass`, `sessions`, `skipped`, `omitted`, `cached` and `read_ms`. With `cache_dir`, each saved recording is scanned once and its cells per map are kept as `gwwb-map-layer-cache` v1. A cache with another grid or rules version is ignored and rebuilt.
+
+`LiveTrail` applies the step rules above to the recorder's last local-character sample: no corridor across a jump, a long silence, a plane change, an unknown plane or another track.
+
+`rectangles(cells)` merges cells into deterministic rectangles, at most 20,000, and reports truncation. `polygons` converts them to host units. Drawing is in `world_overlay_host` ([ADR 0004](adr/0004-in-game-map-layer.md)).
+
 ### Map context (event variants)
 
 Some maps exist in an event variant, for example a town decorated for a season, with its own map id. Because the ids differ, the variant and the regular map are always **separate scopes** and are never merged. A context only labels them.

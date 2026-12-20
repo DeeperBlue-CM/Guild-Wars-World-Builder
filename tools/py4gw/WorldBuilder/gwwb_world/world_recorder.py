@@ -181,6 +181,8 @@ class WorldRecorder:
         self.span_instance = None
         self.visible = {}
         self.sampled = False
+        self.last_self = None
+        self.self_seq = 0
         self.maps_seen = []
         self.slowest_sample_ns = 0
         self.error_backoff = None
@@ -391,6 +393,12 @@ class WorldRecorder:
         self.sampled = True
         for track in scene["tracks"]:
             self.visible[track["kind"]] = self.visible.get(track["kind"], 0) + 1
+            if track["kind"] == "self":
+                # Read by the mission map layer: the sample as written, nothing more.
+                state = track["state"]
+                self.last_self = (map_id, now, track["id"], state.get("x"), state.get("y"),
+                                  state.get("plane"), self.interval_ms)
+                self.self_seq += 1
         self.elapsed = now
 
     def _snapshot_props(self, t, map_id, span):

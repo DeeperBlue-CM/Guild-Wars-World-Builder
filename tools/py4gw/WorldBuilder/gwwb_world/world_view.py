@@ -194,11 +194,16 @@ class WorldView:
             row = _Row(ui, width)
             row.place(_button_px("Coverage Map##coverage"))
             button("Coverage Map##coverage", ("coverage", None))
+            if state.get("overlay_available") is True:
+                layer = "Map layer: On##map_layer" if state.get("overlay_enabled") is True else "Map layer: Off##map_layer"
+                row.place(_button_px(layer))
+                button(layer, ("map_layer", None))
             details = "Hide details##details" if self.show_details else "Details##details"
             row.place(_button_px(details))
             if ui.button(details):
                 self.show_details = not self.show_details
             ui.text(coverage_label(state.get("coverage")))
+            self._map_layer(ui, state, width)
 
             if self.show_details:
                 ui.separator()
@@ -206,6 +211,22 @@ class WorldView:
             return clicked[0] if clicked else None
         finally:
             ui.end()
+
+    @staticmethod
+    def _map_layer(ui, state, width):
+        message = _text(state.get("overlay_message"))
+        if message and state.get("overlay_available") is True:
+            ui.text_colored(_GOLD, "[!] " + message)
+            return
+        if state.get("overlay_enabled") is not True:
+            return
+        ui.text_wrapped("On the mission map (U):")
+        row = _Row(ui, width)
+        for color, label in ((_TEAL, "[#] walked"), (_BLUE, "[.] compass range"), (_GOLD, "[+] new")):
+            row.place(_text_px(label))
+            ui.text_colored(color, label)
+        if state.get("overlay_loading") is True:
+            ui.text_colored(_GOLD, "[..] Reading your recordings of this map")
 
     @staticmethod
     def _width(ui):
@@ -287,6 +308,19 @@ class WorldView:
             failed = _count(state.get("decor_failed"))
             if failed:
                 ui.text_colored(_GOLD, f"[!] Map decor not saved for {failed} maps. The recording is not affected.")
+        if state.get("overlay_available") is True:
+            walked, compass = _count(state.get("overlay_walked")), _count(state.get("overlay_compass"))
+            ui.text_wrapped(f"Map layer  {_fmt(walked)} walked · {_fmt(compass)} compass · "
+                            f"{_fmt(_count(state.get('overlay_new')))} new cells, from "
+                            f"{_fmt(_count(state.get('overlay_sessions')))} recordings")
+            ui.text_wrapped(f"Map layer read {_ms(state.get('overlay_read_ms'))}  ·  "
+                            f"slowest draw {_ms(state.get('overlay_draw_ms'))}  ·  "
+                            f"{_fmt(_count(state.get('overlay_rects')))} shapes")
+            skipped = _count(state.get("overlay_skipped"))
+            if skipped:
+                ui.text_colored(_GOLD, f"[!] {skipped} recordings could not be read for the map layer.")
+            if state.get("overlay_truncated") is True:
+                ui.text_colored(_GOLD, "[!] The map layer is too detailed and shows only part of this map.")
         ui.text_wrapped(f"Recovered after a crash {_fmt(_count(state.get('recovered')))}  ·  "
                         f"Damaged, set aside {_fmt(_count(state.get('damaged')))}")
         ui.text(f"Saved recordings {_fmt(_count(state.get('sessions')))}")

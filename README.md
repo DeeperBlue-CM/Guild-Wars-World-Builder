@@ -24,7 +24,7 @@ python -B tools/py4gw/world_demo.py
 python -B tools/py4gw/coverage_map.py <printed manifest path>
 ```
 
-The first command records the synthetic SYN-WORLD-01 session. The second writes a coverage summary and an offline HTML map under `.local/coverage/`. Without a reachable-area mask the map says **Coverage unknown** instead of inventing a percentage. In game, **Coverage Map** builds the same page from your saved recordings and opens it in your browser.
+The first command records the synthetic SYN-WORLD-01 session. The second writes a coverage summary and an offline HTML map under `.local/coverage/`. Without a reachable-area mask the map says **Coverage unknown** instead of inventing a percentage. In game, **Coverage Map** builds the same page from your saved recordings and opens it in your browser. **Map layer: On** paints the areas you walked, your compass range and what is new in the current recording directly on the game's mission map (U), through Py4GW's own overlay ([ADR 0004](docs/adr/0004-in-game-map-layer.md)).
 
 `python -B tools/py4gw/population_report.py` groups your local recordings by place and season. A festival variant, for example a Wintersday outpost, is reported beside the regular place and kept out of its regular population. A regular map visited during a festival window, near a window start or end, or at an unknown time is kept out of it too ([ADR 0003](docs/adr/0003-calendar-context.md)). The JSON it writes holds game ids and stays on your computer. The terminal shows counts only.
 
