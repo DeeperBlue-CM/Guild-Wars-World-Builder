@@ -80,6 +80,7 @@ class ReforgedWorld:
         if callable(utc):
             self.utc_now = utc                # Computer clock, seconds since 1970 UTC, see world_clock.
         self.native_agent = native_agent      # PyAgent module: controlled character and target.
+        self.names_player = False             # The host has named the controlled character at least once.
         self.skillbar = skillbar              # PySkillbar.Skillbar class, snapshot per call.
         self.party = party                    # PyParty.PyParty class, snapshot per call.
         self.item_api = item_api
@@ -289,6 +290,7 @@ class ReforgedWorld:
                 if valid_id(native) and candidates.setdefault(native, allegiance) != allegiance:
                     raise ValueError("Inconsistent groups")
         me = valid_id(_call(self.native_agent, "get_controlled_character_id")) if self.native_agent else None
+        self.names_player |= me is not None
         roles = self._roles()
         rows = []
         for native, allegiance in sorted(candidates.items()):
@@ -321,11 +323,14 @@ class ReforgedWorld:
                     rows.append(dict(native=me, kind="self", model=valid_id(_call(self.agents, "GetModelID", me)),
                                      signal=None, state=state,
                                      read_profile=lambda lv=living: self._living_profile("self", me, lv, roles)))
-        if me and not any(row["kind"] == "self" for row in rows):
+        if self.names_player and not any(row["kind"] == "self" for row in rows):
             # Field recordings show whole samples with no agent at all, the
-            # controlled character included, while the map is ready. Such a
-            # read is incomplete, not an empty world: writing it would end
-            # every track. Nothing is published, so identity carries over.
+            # controlled character included, while the map is ready, and
+            # samples just after a map load that list part of the agents but
+            # not the player. A ready map always holds the player: such a read
+            # is incomplete, not the world. Writing it would end every track
+            # or record a partial crowd. Nothing is published, so identity
+            # carries over. A host that never names the player is not judged.
             raise IncompleteSample
         for getter, kind in (("GetGadgetArray", "gadget"), ("GetItemArray", "item")):
             group = _call(self.arrays, getter)

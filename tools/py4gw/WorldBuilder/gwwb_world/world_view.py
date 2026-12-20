@@ -204,6 +204,9 @@ class WorldView:
                 self.show_details = not self.show_details
             ui.text(coverage_label(state.get("coverage")))
             self._map_layer(ui, state, width)
+            if state.get("build_changed") is True:
+                ui.text_colored(_GOLD, "[!] The widget files were updated. Disable and enable the widget "
+                                       "to use them.")
 
             if self.show_details:
                 ui.separator()
@@ -337,6 +340,10 @@ class WorldView:
         else:
             ui.text_wrapped(f"Last sample by kind  {UNKNOWN}")
         ui.text_wrapped("Recordings stay in %LOCALAPPDATA%/GWWB/sessions. Nothing is uploaded.")
+        build = state.get("build_id")
+        loaded = state.get("build_loaded")
+        ui.text(f"Widget build {build if type(build) is str else UNKNOWN}"
+                f"  ·  loaded {loaded if type(loaded) is str else UNKNOWN}")
         if state.get("recording") is not True and state.get("saving") is not True:
             ui.spacing()
             button("Legacy visit plans##legacy", ("legacy", None))

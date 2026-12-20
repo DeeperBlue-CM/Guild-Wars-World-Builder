@@ -12,6 +12,7 @@ from pathlib import Path
 import time
 
 from .board import _publish, _read
+from .build import Build
 from .world_recorder import RecorderBusy, WorldRecorder
 
 PREFERENCES = "recorder.json"
@@ -146,6 +147,10 @@ class WorldApp:
         self._coverage_job = None
         self.painter_factory = painter_factory
         self.overlay = None
+        try:
+            self.build = Build()
+        except Exception:
+            self.build = None  # Details then shows the build as unknown.
         mode = _preferences(self.home).get("mode", "live")
         self._open(mode)
         self.snapshot = self._state()
@@ -328,6 +333,8 @@ class WorldApp:
         state.update(legacy_open=self.legacy is not None, live_available=self.live_available)
         if self.overlay is not None:
             state.update(self.overlay.state())
+        if self.build is not None:
+            state.update(self.build.state())
         return state
 
     def draw(self, ui):

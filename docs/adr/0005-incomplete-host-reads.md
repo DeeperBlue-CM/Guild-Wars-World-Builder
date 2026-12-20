@@ -16,8 +16,9 @@ An empty read with the character missing is not evidence of an empty world. Writ
 ## Decision
 
 1. **An incomplete read is skipped, not written.**
-   - The Reforged source raises `IncompleteSample` when the host names a controlled character that the agent arrays do not list.
-   - It also raises it when a ready map lists no agent of any kind. This happens just after a map load, while the controlled character is not known yet. A ready map always holds the player, so such a read is never an empty world.
+   - Once the host has named the controlled character, the Reforged source raises `IncompleteSample` for any read without the player. A ready map always holds the player, so such a read is never the world. This covers reads that list nobody, and reads just after a map load that list part of the agents while the player is not named yet.
+   - It also raises it when a ready map lists no agent of any kind, even on a host that never names the player.
+   - A host that never names the controlled character is not otherwise judged: its reads are written as before.
    - The recorder writes nothing for that sample. The span and every track continue, and the read is retried after a fifth of the interval.
    - The count is shown in Details as "Incomplete host reads skipped".
    - If the reads stay incomplete, the existing gap rule ends the span (`gap`, more than 3 intervals). A long dropout is never bridged.
@@ -62,9 +63,18 @@ One owner recording made after the change: 3.6 minutes, 2 maps, 4 spans, 423 sam
 - Likely fragments dropped to 29 of 359 tracks (8 %). The earlier sessions had 717 of 2055 (35 %).
 - 2 empty frames remained. Each was the first sample after a map load, with no agent listed and no controlled character named. Decision point 1 now covers that case too (SYN-INCOMPLETE-02).
 
+## Field check (2026-12-21)
+
+Two owner recordings with SYN-INCOMPLETE-02 loaded: 19 spans over 9 maps, 191 samples.
+
+- No empty frame was written, and no likely fragment was found.
+- One sample in each recording had no player: the first sample after a load, listing 35 of 77 and 33 agents. It is a partial read, not the crowd. Decision point 1 now skips any read without the player once the host has named it (SYN-INCOMPLETE-03).
+- Spans of about 60 ms with no frame appear between a load and an instance reset. The host briefly reports the new map with the old instance uptime. They carry no observation and are kept as written.
+- An earlier test ran the previous build: the widget had not been reloaded. Details now shows the build id and when it was loaded, and warns when the files on disk changed (SYN-BUILD-01).
+
 ## Tests
 
-SYN-INCOMPLETE-01 and SYN-INCOMPLETE-02 (`test_world_reforged.py`), SYN-REID-01 (`test_world_decor.py`) and SYN-AUDIT-01 (`test_session_audit.py`), all on invented data.
+SYN-INCOMPLETE-01 to SYN-INCOMPLETE-03 (`test_world_reforged.py`), SYN-BUILD-01 (`test_world_build.py`), SYN-REID-01 (`test_world_decor.py`) and SYN-AUDIT-01 (`test_session_audit.py`), all on invented data.
 
 ## Privacy review checklist
 

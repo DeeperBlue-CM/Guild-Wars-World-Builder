@@ -2,6 +2,7 @@
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+import sys
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 SOURCE = Path(__file__).resolve().parent / "WorldBuilder"
@@ -24,7 +25,7 @@ FILES = (
     "gwwb_world/world_synthetic.py", "gwwb_world/world_app.py", "gwwb_world/world_view.py",
     "gwwb_world/world_context.py", "gwwb_world/world_props.py", "gwwb_world/exploration.py",
     "gwwb_world/world_coverage.py", "gwwb_world/world_clock.py", "gwwb_world/world_overlay.py",
-    "gwwb_world/world_overlay_host.py",
+    "gwwb_world/world_overlay_host.py", "gwwb_world/build.py",
 )
 
 
@@ -43,6 +44,19 @@ def build():
     return output.getvalue()
 
 
+def build_id(data):
+    """The id the widget shows in Details once this package is loaded."""
+    sys.path.insert(0, str(SOURCE / "gwwb_world"))
+    try:
+        from build import fingerprint
+    finally:
+        sys.path.pop(0)
+    prefix = "Widgets/WorldBuilder/gwwb_world/"
+    with ZipFile(BytesIO(data)) as archive:
+        return fingerprint((name[len(prefix):], archive.read(name)) for name in archive.namelist()
+                           if name.startswith(prefix) and name.endswith(".py") and "/" not in name[len(prefix):])
+
+
 if __name__ == "__main__":
     data = build()
     digest = sha256(data).hexdigest()
@@ -56,3 +70,4 @@ if __name__ == "__main__":
         raise SystemExit("Package conflict")
     print(target)
     print("SHA-256", digest)
+    print("Widget build", build_id(data))

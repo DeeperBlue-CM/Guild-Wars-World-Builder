@@ -285,6 +285,42 @@ class WorldReforgedTest(unittest.TestCase):
         self.assertTrue(all(any(t["kind"] == "self" for t in s["tracks"]) for s in scenes))
         self.assertTrue(any(s["span"] == 2 for s in scenes))
 
+    def test_a_partial_read_without_the_player_after_loading_is_not_written(self):
+        # SYN-INCOMPLETE-03: after a map load the host lists some agents but
+        # not the player, and does not name the controlled character yet.
+        self.recorder.start()
+
+        def hook(t):
+            if t == 1500:
+                self.host.ready = False
+            if t == 2500:
+                self.host.ready, self.host.map_id = True, 431
+                self._groups = self.host.groups
+                self.host.groups = {k: [n for n in v if n != SELF] for k, v in self.host.groups.items()}
+                self.host.controlled = 0
+            if t == 3000:
+                self.host.groups, self.host.controlled = self._groups, SELF
+        self.run_until(4500, hook=hook)
+        self.assertGreaterEqual(self.recorder.state()["incomplete"], 1)
+        record, rows = self.save()
+        self.assertEqual([(s["map_id"], s["end"]) for s in record["summary"]["spans"]],
+                         [(430, "loading"), (431, "stop")])
+        scenes = [r for r in rows if r.get("row") is None]
+        self.assertTrue(all(any(t["kind"] == "self" for t in s["tracks"]) for s in scenes))
+        second = [s for s in scenes if s["span"] == 2]
+        self.assertTrue(second and len({len(s["tracks"]) for s in second}) == 1, "a partial crowd was written")
+
+    def test_a_host_that_never_names_the_player_is_still_recorded(self):
+        # Without a controlled character id there is no player to require.
+        self.host.controlled = 0
+        self.recorder.start()
+        self.run_until(2000)
+        self.assertEqual(self.recorder.state()["incomplete"], 0)
+        _, rows = self.save()
+        scenes = [r for r in rows if r.get("row") is None]
+        self.assertGreater(len(scenes), 2)
+        self.assertFalse(any(t["kind"] == "self" for s in scenes for t in s["tracks"]))
+
     def test_source_failure_is_a_break_not_a_crash(self):
         self.recorder.start()
 

@@ -53,4 +53,4 @@ Nothing is uploaded or shared by the World Recorder.
 
 ## Details
 
-Press **Details** for the technical view: source, sampling interval, samples, segments, maps visited, rows saved and still waiting, slowest sample and slowest write, recovered and damaged counts and the number of saved recordings. When nothing is recording you can also open **Legacy visit plans** (the older planned-visit notebook) or switch **Simulation mode** on or off.
+Press **Details** for the technical view: source, sampling interval, samples, segments, maps visited, rows saved and still waiting, slowest sample and slowest write, recovered and damaged counts and the number of saved recordings. Its **Widget build** line gives the id of the code running and the time it was loaded. `package_widget.py` prints the same id for each package. If the widget files change on disk after loading, a gold line asks you to disable and enable the widget. When nothing is recording you can also open **Legacy visit plans** (the older planned-visit notebook) or switch **Simulation mode** on or off.
