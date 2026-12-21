@@ -18,6 +18,8 @@ from .world_recorder import RecorderBusy, WorldRecorder
 PREFERENCES = "recorder.json"
 _MESSAGES = {
     "host": "Py4GW is not available. Simulation only.",
+    "host_old": "This Py4GW version lacks what GWWB needs to record ({missing}). Simulation only. "
+                "Update Py4GW, then disable and enable the widget.",
     "busy": "Another GWWB window is already recording here. Close it first.",
     "storage": "The local folder is unavailable. Check the disk.",
     "coverage_busy": "The coverage map is still being built.",
@@ -84,9 +86,49 @@ def _native(host, name):
     return module
 
 
+# Host calls the live source cannot record without, by feature. Checked at start
+# so an incompatible Py4GW says what is missing instead of recording nothing.
+REQUIRED = {
+    "map state": ("Map", ("IsMapReady", "IsMapLoading", "GetMapID", "GetInstanceUptime")),
+    "agent lists": ("AgentArray", ("GetAllyArray", "GetNeutralArray", "GetEnemyArray", "GetSpiritPetArray",
+                                   "GetMinionArray", "GetNPCMinipetArray")),
+    "agent records": ("Agent", ("GetAgentByID", "GetLivingAgentByID", "GetModelID")),
+}
+# Recorded as unknown when absent: the recording still works.
+OPTIONAL = {
+    "your character": ("PyAgent", "get_controlled_character_id"),
+    "combat events": ("PyAgentEvents", "peek_events"),
+    "skill bar": ("PySkillbar", "Skillbar"),
+    "party roles": ("PyParty", "PyParty"),
+    "map decor": ("PyMap", None),
+    "event clock": ("PySystem", "get_tick_count64"),
+}
+
+
+class HostIncompatible(ImportError):
+    def __init__(self, missing):
+        super().__init__("Incompatible host")
+        self.missing = missing
+
+
+def host_gaps(host):
+    """(missing required features, missing optional features), as feature names only."""
+    required = sorted(feature for feature, (owner, names) in REQUIRED.items()
+                      if not all(callable(getattr(getattr(host, owner, None), name, None)) for name in names))
+    optional = []
+    for feature, (module, name) in OPTIONAL.items():
+        found = _native(host, module)
+        if found is None or (name is not None and getattr(found, name, None) is None):
+            optional.append(feature)
+    return required, sorted(optional)
+
+
 def live_source(home):
     """Build the Reforged world source. Raises ImportError outside the host."""
     import Py4GWCoreLib as host
+    required, optional = host_gaps(host)
+    if required:
+        raise HostIncompatible(required)
     from .reforged_events import ReforgedEvents
     from .world_reforged import ReforgedWorld
     system = _native(host, "PySystem")
@@ -102,6 +144,7 @@ def live_source(home):
                           props=HostProps.from_host(_native(host, "PyMap")), utc=time.time)
     # Festival map variants, as the host lists them, for offline seasonal context.
     refresh_from_host(home, world.map_name)
+    world.host_missing = optional
     return world
 
 
@@ -151,6 +194,12 @@ class WorldApp:
             self.build = Build()
         except Exception:
             self.build = None  # Details then shows the build as unknown.
+        try:
+            from .world_share import Share
+            self.share = Share(self.home)
+        except Exception:
+            self.share = None  # Sharing stays off; recording is unaffected.
+        self._saved_seen = None
         mode = _preferences(self.home).get("mode", "live")
         self._open(mode)
         self.snapshot = self._state()
@@ -160,6 +209,9 @@ class WorldApp:
         if mode == "live":
             try:
                 source = self.live_factory(self.home)
+            except HostIncompatible as exc:
+                self.live_available = False
+                self.notice = _MESSAGES["host_old"].format(missing=", ".join(exc.missing))
             except Exception:
                 self.live_available = False
                 self.notice = _MESSAGES["host"]
@@ -258,9 +310,12 @@ class WorldApp:
             if self.recorder is not None:
                 self.recorder.tick()
             while self.actions:
-                action = self.actions.pop(0)
+                item = self.actions.pop(0)
+                action, payload = item if type(item) is tuple else (item, None)
                 recorder = self.recorder
-                if action == "start" and recorder is not None:
+                if action.startswith("share_"):
+                    self._share_action(action, payload)
+                elif action == "start" and recorder is not None:
                     recorder.start()
                 elif action == "stop" and recorder is not None:
                     recorder.stop()
@@ -275,11 +330,43 @@ class WorldApp:
             self._poll_coverage()
             if self.overlay is not None:
                 self.overlay.tick(self.recorder)
+            self._tick_share()
         except Exception:
             self.actions.clear()
             if self.recorder is not None:
                 self.recorder._notice("Action interrupted. Check the disk and the source.", True)
         self.snapshot = self._state()
+
+    # Sharing (ADR 0006) -----------------------------------------------------
+
+    def _share_action(self, action, payload):
+        share = self.share
+        if share is None:
+            return
+        if action == "share_check" and type(payload) is str:
+            share.check(payload)
+        elif action == "share_cancel":
+            share.cancel()
+        elif action == "share_agree":
+            share.agree()
+        elif action == "share_pause":
+            share.pause()
+        elif action == "share_resume":
+            share.resume()
+        elif action == "share_withdraw":
+            share.withdraw()
+
+    def _tick_share(self):
+        if self.share is None:
+            return
+        saved = self.recorder.last_saved if self.recorder is not None else None
+        if saved is not self._saved_seen:
+            self._saved_seen = saved
+            self.share.kick()
+        try:
+            self.share.tick()
+        except Exception:
+            self.share.error = "unreachable"
 
     # Coverage map ------------------------------------------------------------
 
@@ -331,17 +418,23 @@ class WorldApp:
         if self.notice:
             state["message"] = (state.get("message") + " " if state.get("message") else "") + self.notice
         state.update(legacy_open=self.legacy is not None, live_available=self.live_available)
+        source = getattr(self.recorder, "source", None)
+        missing = getattr(source, "host_missing", None)
+        if type(missing) is list:
+            state["host_missing"] = list(missing)
         if self.overlay is not None:
             state.update(self.overlay.state())
         if self.build is not None:
             state.update(self.build.state())
+        if self.share is not None:
+            state.update(self.share.state())
         return state
 
     def draw(self, ui):
         ui.set_next_window_size(320, 300, 4)  # ImGuiCond_FirstUseEver
         action = self.view.draw(ui, self.snapshot)
         if action and len(self.actions) < 4:
-            self.actions.append(action[0] if type(action) is tuple else action)
+            self.actions.append(action if type(action) is tuple else (action, None))
         if self.legacy is not None:
             self.legacy.draw(ui)
         if self.overlay is not None:
@@ -358,5 +451,8 @@ class WorldApp:
         if self.overlay is not None:
             self.overlay.close()
             self.overlay = None
+        if self.share is not None:
+            self.share.close()
+            self.share = None
         if self.recorder is not None:
             self.recorder.close()

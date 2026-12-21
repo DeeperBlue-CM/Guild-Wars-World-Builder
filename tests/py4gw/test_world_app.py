@@ -174,6 +174,66 @@ class WorldAppTests(unittest.TestCase):
         app.actions.append("stop")
         until(app, lambda: not app.snapshot["saving"] and not app.snapshot["recording"])
 
+    def test_share_flow_copies_a_new_recording_after_agreement(self):
+        # SYN-SHARE-01 through the app: check, agree, record, save, copied in the background.
+        folder = self.home.parent / "Drive" / "tester"
+        folder.mkdir(parents=True)
+        app = self.app()
+        self.assertEqual(app.snapshot["share_mode"], "off")
+        app.actions.append(("share_check", str(folder)))
+        app.update()
+        self.assertEqual(app.snapshot["share_mode"], "checked")
+        app.actions.append(("share_agree", None))
+        app.update()
+        self.assertEqual(app.snapshot["share_mode"], "on")
+        app.actions.append("start")
+        app.update()
+        until(app, lambda: app.snapshot["frames"] >= 2)
+        app.actions.append("stop")
+        app.update()
+        until(app, lambda: not app.snapshot["saving"] and app.snapshot["share_sent"] == 1)
+        manifest, = (self.home / "sessions" / "py4gw-reforged" / "saved").glob("*.json")
+        copied = list(folder.rglob(manifest.name))
+        self.assertEqual(len(copied), 1)
+        self.assertEqual(copied[0].read_bytes(), manifest.read_bytes())
+
+    def test_host_gaps_name_missing_features_only(self):
+        from types import SimpleNamespace as NS
+        from gwwb_world import world_app
+        call = lambda *a: None  # noqa: E731
+        full = NS(Map=NS(**{n: call for n in world_app.REQUIRED["map state"][1]}),
+                  AgentArray=NS(**{n: call for n in world_app.REQUIRED["agent lists"][1]}),
+                  Agent=NS(**{n: call for n in world_app.REQUIRED["agent records"][1]}),
+                  PyAgent=NS(get_controlled_character_id=call), PyAgentEvents=NS(peek_events=call),
+                  PySkillbar=NS(Skillbar=object), PyParty=NS(PyParty=object), PyMap=NS(),
+                  PySystem=NS(get_tick_count64=call))
+        self.assertEqual(world_app.host_gaps(full), ([], []))
+        old = NS(**{**vars(full), "Map": NS(IsMapReady=call), "PySkillbar": NS()})
+        with patch.dict(sys.modules, {"PySkillbar": None}):
+            self.assertEqual(world_app.host_gaps(old), (["map state"], ["skill bar"]))
+
+    def test_incompatible_host_says_what_is_missing(self):
+        from gwwb_world.world_app import HostIncompatible
+
+        def old_host(home):
+            raise HostIncompatible(["agent lists", "map state"])
+        app = self.app(live_factory=old_host)
+        self.assertEqual(app.snapshot["source"], "synthetic")
+        self.assertFalse(app.snapshot["live_available"])
+        self.assertIn("lacks what GWWB needs to record (agent lists, map state)", app.snapshot["message"])
+
+    def test_optional_gaps_show_in_details(self):
+        def partial_host(home):
+            world = live(home)
+            world.host_missing = ["combat events", "map decor"]
+            return world
+        app = self.app(live_factory=partial_host)
+        self.assertEqual(app.snapshot["host_missing"], ["combat events", "map decor"])
+        app.view.show_details = True
+        ui = FakeUI()
+        app.view.draw(ui, app.snapshot)
+        self.assertIn("Not available on this Py4GW, recorded as unknown: combat events, map decor.", ui.lines)
+
     def test_coverage_button_builds_and_opens_the_map(self):
         opened = []
         app = self.app(opener=opened.append)

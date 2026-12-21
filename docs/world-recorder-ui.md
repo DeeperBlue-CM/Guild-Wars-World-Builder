@@ -51,6 +51,10 @@ Nothing is uploaded or shared by the World Recorder.
 - **Damaged recordings set aside.** These could not be read. They stay in the `journal` folder so nothing is lost. Do not edit them; keep them if you want someone to look at them.
 - **The widget says the folder is already in use.** Another copy of the widget is recording. Close it first.
 
+## Share recordings
+
+**Details → Share recordings** is off until you choose a synced folder the GWWB owner shared with you and agree. Only recordings saved after you agree are copied, with their decor and start times. **Pause sharing** keeps later recordings private; **Withdraw shared recordings** deletes the files this computer put in the folder. See the [tester guide](tester-guide.md) and [ADR 0006](adr/0006-shared-folder-contributions.md).
+
 ## Details
 
-Press **Details** for the technical view: source, sampling interval, samples, segments, maps visited, rows saved and still waiting, slowest sample and slowest write, recovered and damaged counts and the number of saved recordings. Its **Widget build** line gives the id of the code running and the time it was loaded. `package_widget.py` prints the same id for each package. If the widget files change on disk after loading, a gold line asks you to disable and enable the widget. When nothing is recording you can also open **Legacy visit plans** (the older planned-visit notebook) or switch **Simulation mode** on or off.
+Press **Details** for the technical view: source, sampling interval, samples, segments, maps visited, rows saved and still waiting, slowest sample and slowest write, recovered and damaged counts and the number of saved recordings. Its **Widget build** line gives the id of the code running and the time it was loaded. `package_widget.py` prints the same id for each package. If the widget files change on disk after loading, a gold line asks you to disable and enable the widget. **Not available on this Py4GW, recorded as unknown: …** lists host features this Py4GW lacks; recording still works. When nothing is recording you can also open **Legacy visit plans** (the older planned-visit notebook) or switch **Simulation mode** on or off.

@@ -58,6 +58,18 @@ def _fmt(value):
     return UNKNOWN if value is None else f"{value:,}"
 
 
+SHARE_DISCLOSURE = (
+    "Each recording saved from now on is copied to that folder, with its map decor and start times. "
+    "Your sync client then sends it to the owner.",
+    "It holds positions, map ids, model ids, professions and levels of you, your party, NPCs, enemies, "
+    "summons and objects every 500 ms, your skill bar, attributes and target, combat events, and the UTC "
+    "minute each part started.",
+    "It holds no character, account or guild name, no chat and no other player. Recordings saved before "
+    "now are never sent.",
+    "You can pause at any time, and withdraw the files this computer put in the folder.",
+)
+
+
 def _ms(value):
     value = _number(value)
     return UNKNOWN if value is None else f"{value:,.1f} ms"
@@ -164,6 +176,8 @@ class WorldView:
 
     def __init__(self):
         self.show_details = False
+        self.share_text = ""          # The folder path being typed, kept across frames.
+        self.confirm_withdraw = False
 
     def draw(self, ui, state):
         state = state if type(state) is dict else {}
@@ -175,8 +189,10 @@ class WorldView:
             clicked = []
 
             def button(label, action):
-                if ui.button(label) and not clicked:
+                pressed = ui.button(label)
+                if pressed and not clicked:
                     clicked.append(action)
+                return pressed
 
             self._header(ui, state)
             key = status(state)[0]
@@ -211,9 +227,61 @@ class WorldView:
             if self.show_details:
                 ui.separator()
                 self._details(ui, state, button)
+                self._share(ui, state, button)
             return clicked[0] if clicked else None
         finally:
             ui.end()
+
+    def _share(self, ui, state, button):
+        """Details → Share recordings (ADR 0006). Off until the tester agrees."""
+        mode = state.get("share_mode")
+        if mode not in ("off", "checked", "on", "paused"):
+            return
+        ui.separator()
+        ui.text("Share recordings")
+        message = state.get("share_message")
+        if mode == "off":
+            ui.text_wrapped("Off. Your recordings stay on this computer. To send new recordings to the GWWB "
+                            "owner, paste the path of the synced folder they shared with you "
+                            "(Google Drive, OneDrive or Dropbox).")
+            self.share_text = ui.input_text("Shared folder##share_folder", self.share_text)
+            button("Check folder##share_check", ("share_check", self.share_text))
+        elif mode == "checked":
+            for line in SHARE_DISCLOSURE:
+                ui.text_wrapped(line)
+            button("I agree: share new recordings##share_agree", ("share_agree", None))
+            ui.same_line()
+            button("Cancel##share_cancel", ("share_cancel", None))
+        else:
+            sent, waiting = _count(state.get("share_sent")), _count(state.get("share_waiting"))
+            if mode == "on":
+                ui.text_wrapped(f"On. Recordings shared {_fmt(sent)}  ·  waiting {_fmt(waiting)}. "
+                                "Only recordings saved after you agreed are sent.")
+            else:
+                ui.text_wrapped(f"Paused. Recordings shared {_fmt(sent)}. Recordings saved while paused "
+                                "are never sent.")
+            error = state.get("share_error")
+            if type(error) is str and error:
+                ui.text_colored(_GOLD, "[!] " + error)
+            if self.confirm_withdraw:
+                files = _count(state.get("share_files"))
+                ui.text_colored(_GOLD, f"Delete the {_fmt(files)} files this computer put in the shared folder? "
+                                       "Copies the owner already collected are not affected.")
+                if button("Yes, withdraw##share_withdraw_yes", ("share_withdraw", None)):
+                    self.confirm_withdraw = False
+                ui.same_line()
+                if ui.button("Keep them##share_withdraw_no"):
+                    self.confirm_withdraw = False
+            else:
+                if mode == "on":
+                    button("Pause sharing##share_pause", ("share_pause", None))
+                else:
+                    button("Resume sharing##share_resume", ("share_resume", None))
+                ui.same_line()
+                if ui.button("Withdraw shared recordings##share_withdraw"):
+                    self.confirm_withdraw = True
+        if type(message) is str and message:
+            ui.text_wrapped(message)
 
     @staticmethod
     def _map_layer(ui, state, width):
@@ -339,7 +407,12 @@ class WorldView:
             ui.text_wrapped("Last sample by kind  " + ", ".join(parts))
         else:
             ui.text_wrapped(f"Last sample by kind  {UNKNOWN}")
-        ui.text_wrapped("Recordings stay in %LOCALAPPDATA%/GWWB/sessions. Nothing is uploaded.")
+        ui.text_wrapped("Recordings stay in %LOCALAPPDATA%/GWWB/sessions unless you share them below. "
+                        "GWWB itself uploads nothing.")
+        missing = state.get("host_missing")
+        if type(missing) is list and missing:
+            ui.text_wrapped("Not available on this Py4GW, recorded as unknown: "
+                            + ", ".join(str(m) for m in missing) + ".")
         build = state.get("build_id")
         loaded = state.get("build_loaded")
         ui.text(f"Widget build {build if type(build) is str else UNKNOWN}"

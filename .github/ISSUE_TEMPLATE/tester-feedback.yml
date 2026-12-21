@@ -1,0 +1,46 @@
+name: Tester feedback
+description: Report what happened while testing GWWB — World Recorder. Never attach recordings.
+title: "[Tester] "
+labels: ["tester feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing. Please do **not** attach recordings, files from `%LOCALAPPDATA%\GWWB`, screenshots showing a character or account name, or paths containing your Windows user name. Recordings reach the owner only through **Details → Share recordings**.
+  - type: input
+    id: build
+    attributes:
+      label: Widget build
+      description: The id on the **Widget build** line in Details, for example 9b5f98b1ed0e.
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Py4GW Reforged version or date
+      description: As shown by Py4GW, or the date you last updated it. Leave empty if unknown.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: For example "Start Recording in Kamadan, took the portal, waited, Stop & Save".
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Lines shown in Details
+      description: Copy the lines you think matter, for example the status, the slowest sample, Incomplete host reads skipped, Share recordings, or any gold [!] line. Remove anything personal.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I attached no recording, no GWWB data file and nothing showing my account, character or Windows user name.
+          required: true

@@ -2,7 +2,16 @@
 
 GWWB records what a Guild Wars client shows around the player and replays it offline. One **Start Recording** captures the local character, party, NPCs, enemies, summons and objects together, across map changes, and keeps unknown values unknown. An offline atlas and coverage map show the evidence.
 
-**Experimental preview.** The World Recorder (`gwwb-session` v1) passes its synthetic tests and two independent readers, Python and Rust, agree on valid and damaged sessions. The owner's first in-game recordings saved complete sessions on two maps, including a festival outpost. The full field test is still in progress. An earlier Py4GW Reforged pilot recorded NPC and enemy visits on two maps with the legacy one-category notebook, which remains available. The repository includes no game client, launcher, native Py4GW libraries, maps, or player recordings.
+**Experimental preview.** The World Recorder (`gwwb-session` v1) passes its synthetic tests and two independent readers, Python and Rust, agree on valid and damaged sessions. Owner recordings on more than ten maps, including festival outposts, saved complete sessions; incomplete host reads are now skipped ([ADR 0005](docs/adr/0005-incomplete-host-reads.md)). A first **tester preview** is being prepared: see below. The full field test is still in progress. An earlier Py4GW Reforged pilot recorded NPC and enemy visits on two maps with the legacy one-category notebook, which remains available. The repository includes no game client, launcher, native Py4GW libraries, maps, or player recordings.
+
+## Tester preview
+
+| Read | Use it to |
+| --- | --- |
+| [Tester guide](docs/tester-guide.md) | Install the widget, record, share recordings with the owner, update, remove and give feedback. Read the account notice first. |
+| [Collecting tester recordings](docs/owner-collection.md) | Set up per-tester shared folders and collect recordings with `tools/py4gw/collect_shared.py`. |
+| [ADR 0006](docs/adr/0006-shared-folder-contributions.md) | See what sharing copies, when, and how a tester pauses or withdraws. |
+| [Release notes](docs/releases/tester-preview-1.md) | Check the package hash and widget build id before installing. |
 
 ## Continue development
 
@@ -28,7 +37,7 @@ The first command records the synthetic SYN-WORLD-01 session. The second writes 
 
 `python -B tools/py4gw/population_report.py` groups your local recordings by place and season. A festival variant, for example a Wintersday outpost, is reported beside the regular place and kept out of its regular population. A regular map visited during a festival window, near a window start or end, or at an unknown time is kept out of it too ([ADR 0003](docs/adr/0003-calendar-context.md)). The JSON it writes holds game ids and stays on your computer. The terminal shows counts only. Tracks are not individuals: the report also gives a lower bound, the most agents of each model seen together.
 
-`python -B tools/py4gw/session_audit.py` checks the quality of your local recordings without changing them: cadence, empty or incomplete samples, likely track fragments, unknown fields and decor readings. It prints counts and field names only ([ADR 0005](docs/adr/0005-incomplete-host-reads.md)).
+`python -B tools/py4gw/session_audit.py` checks the quality of your local recordings without changing them: cadence, empty or incomplete samples, likely track fragments, unknown fields and decor readings. It prints counts and field names only ([ADR 0005](docs/adr/0005-incomplete-host-reads.md)). Add `--contributions` to check tester recordings gathered by `collect_shared.py`.
 
 ## Try the atlas
 
@@ -38,7 +47,7 @@ From the repository root with Python 3.13 or 3.14, run
 python -B tools/py4gw/rich_demo.py
 ```
 
-Open the printed `Atlas.html` path in your browser. The demo runs locally without a game connection or server. The atlas and the legacy notebook guide are in French.
+Open the printed `Atlas.html` path in your browser. The demo runs locally without a game connection or server. The atlas interface is in French; the [legacy notebook guide](docs/legacy-visit-notebook.md) is in English.
 
 1. Select map **16**, then **Journal**.
 2. Choose **Conditions · variations** or **Équipement · variations** to step through changes.
@@ -63,6 +72,8 @@ See the [verification guide](docs/brief/verification.md) for setup, local checks
 
 Keep generated atlases, coverage maps, settings, owner keys and recordings private. The HTML export can embed local labels, observations and any map layers you supply. Share only material you have permission to distribute.
 
-## Credits
+## License and credits
+
+GWWB is released under the [MIT License](LICENSE). [NOTICE.md](NOTICE.md) lists what it refers to and does not include. Guild Wars is a trademark of NCSOFT Corporation and ArenaNet, LLC; this project is not affiliated with them.
 
 The map workflow draws on [GWSMController](https://github.com/Jonathan-Greve/GWSMController) and reads local exports from [GuildWarsMapBrowser](https://github.com/Jonathan-Greve/GuildWarsMapBrowser), both by Jonathan Bjørn Greve. Py4GW Reforged is an external host. This is an independent community project.

@@ -20,10 +20,12 @@ class FakeUI:
     """Only the PyImGui functions the view may call. Anything else raises AttributeError."""
 
     CALLS = ("begin", "end", "get_content_region_avail", "text", "text_wrapped", "text_colored",
-             "same_line", "spacing", "separator", "button")
+             "same_line", "spacing", "separator", "button", "input_text")
 
-    def __init__(self, click=None, visible=True, width=320):
+    def __init__(self, click=None, visible=True, width=320, typed=None):
         self.click = click
+        self.typed = typed
+        self.inputs = []
         self.visible = visible
         self.width = width
         self.windows = []
@@ -64,6 +66,12 @@ class FakeUI:
 
     def separator(self):
         pass
+
+    def input_text(self, label, text=""):
+        caption, key = label.split("##")
+        assert caption and key and type(text) is str
+        self.inputs.append(key)
+        return self.typed if self.typed is not None else text
 
     def button(self, label):
         caption, key = label.split("##")
@@ -263,7 +271,7 @@ class WorldViewTests(unittest.TestCase):
                      "Rows on disk 1,200  ·  Waiting to save 3", "Largest save backlog 12 rows",
                      "Slowest sample 4.2 ms  ·  Slowest write 18.0 ms",
                      "Recovered after a crash 1  ·  Damaged, set aside 1", "Saved recordings 4",
-                     "Recordings stay in %LOCALAPPDATA%/GWWB/sessions. Nothing is uploaded."):
+                     "Recordings stay in %LOCALAPPDATA%/GWWB/sessions unless you share them below. GWWB itself uploads nothing."):
             self.assertIn(line, ui.lines)
         self.assertIn("Last sample by kind  self 1, ally 2, neutral 1, enemy 38, spirit_pet 1, "
                       "minion 1, npc_minipet 24, gadget 4, item 1", ui.lines)

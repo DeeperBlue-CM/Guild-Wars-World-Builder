@@ -1,10 +1,12 @@
 """Read-only data quality audit of local world sessions. Prints counts only.
 
 Usage:
-  python -B tools/py4gw/session_audit.py [MANIFEST ...] [--home DIR] [--allow-partial]
+  python -B tools/py4gw/session_audit.py [MANIFEST ...] [--home DIR] [--allow-partial] [--contributions]
 
 Without MANIFEST it reads every saved session under
 <home>/sessions/py4gw-reforged. <home> defaults to %LOCALAPPDATA%/GWWB.
+With --contributions it reads the tester recordings that collect_shared.py
+gathered under <home>/contributions instead.
 
 It never writes, moves or rewrites a recording. The printed text holds counts,
 shares and field names, never a model id, a position, a name or a path, so it
@@ -231,12 +233,23 @@ def main(argv=None):
     parser.add_argument("manifests", nargs="*", help="manifest paths (default: every saved session)")
     parser.add_argument("--home", help="GWWB home (default: %%LOCALAPPDATA%%/GWWB)")
     parser.add_argument("--allow-partial", action="store_true", help="also read sessions that never closed")
+    parser.add_argument("--contributions", action="store_true", help="read collected tester recordings")
     args = parser.parse_args(argv)
     home = Path(args.home) if args.home else Path(os.environ.get("LOCALAPPDATA", ".")) / "GWWB"
-    root = home / "sessions" / SOURCE
+    if args.contributions:
+        base = home / "contributions"
+        roots = sorted(p / SOURCE for p in base.iterdir() if p.is_dir() and not p.name.startswith(".")) \
+            if base.is_dir() else []
+    else:
+        roots = [home / "sessions" / SOURCE]
+    folders = ("saved", "partial") if args.allow_partial else ("saved",)
     paths = [Path(p) for p in args.manifests] or sorted(
-        p for p in (root / "saved").glob("*.json") if len(p.stem) == 64)
-    report = audit(paths, allow_partial=args.allow_partial, decor_root=root)
+        p for root in roots for folder in folders for p in (root / folder).glob("*.json") if len(p.stem) == 64)
+    report = audit(paths, allow_partial=args.allow_partial, decor_root=roots[0] if len(roots) == 1 else None)
+    for root in roots[1:] if len(roots) == 1 else roots:
+        extra = audit([], decor_root=root)
+        report["decor"] += extra["decor"]
+        report["skipped_inputs"] += extra["skipped_inputs"]
     for line in lines(report):
         print(line)
     return 0

@@ -1,6 +1,6 @@
 # GWWB developer handoff
 
-Start here if you have no chat history. This public repository contains the **World Recorder** (one recording for all populations, format `gwwb-session` v1), the legacy visit notebook, the offline atlas and the Rust validation kit. A local pilot recorded real visits with the legacy notebook. The World Recorder passes its synthetic tests and awaits its first owner-run field test. The separate dataset project reads the same sessions.
+Start here if you have no chat history. This public repository contains the **World Recorder** (one recording for all populations, format `gwwb-session` v1), the legacy visit notebook, the offline atlas and the Rust validation kit. A local pilot recorded real visits with the legacy notebook. The World Recorder passes its synthetic tests and owner field recordings on more than ten maps; a tester preview with opt-in sharing ([ADR 0006](docs/adr/0006-shared-folder-contributions.md)) is being prepared. The separate dataset project reads the same sessions.
 
 ## First hour
 
@@ -32,4 +32,4 @@ See [verification](docs/brief/verification.md) for prerequisites, Windows browse
 
 ## Decisions still open
 
-The session format is proposed in ADR 0001 and implemented, pending owner review; changing it after publication needs a new version. The sampling rate stays 2 Hz until host read time is measured ([benchmarks](docs/benchmarks.md)). The usable compass range, map denominator, sync service and dataset learning method are undecided. The widget opens on an English **Start Recording** button. No automatic sharing, training or game control is implemented.
+The session format is proposed in ADR 0001 and implemented, pending owner review; changing it after publication needs a new version. The sampling rate stays 2 Hz until host read time is measured ([benchmarks](docs/benchmarks.md)). The usable compass range, map denominator and dataset learning method are undecided. The widget opens on an English **Start Recording** button. Testers share recordings only after opting in, through a synced cloud folder the owner shares with them ([tester guide](docs/tester-guide.md), [owner collection](docs/owner-collection.md)); GWWB itself contacts no server. No training or game control is implemented. GWWB is MIT-licensed ([LICENSE](LICENSE), [NOTICE.md](NOTICE.md)).
