@@ -516,6 +516,7 @@ class ViewTests(unittest.TestCase):
     def test_details_show_unknown_as_dashes(self):
         view = WorldView()
         view.show_details = True
+        view.show_technical = True
         ui = FakeUI()
         view.draw(ui, dict(source="py4gw-reforged", overlay_available=True, overlay_enabled=True,
                            overlay_walked=None, overlay_truncated=True, overlay_skipped=2))

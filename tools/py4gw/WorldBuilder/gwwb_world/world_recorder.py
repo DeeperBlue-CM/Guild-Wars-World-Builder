@@ -13,7 +13,7 @@ from pathlib import Path
 import threading
 import time
 
-from . import world_clock, world_props
+from . import world_clock, world_progress, world_props
 from .board import _locked
 from .visit import MAX_BYTES
 from .world_delta import SessionCodec
@@ -28,6 +28,9 @@ LOCK_RETRY_S = 2.0          # How often a waiting recorder tries the folder lock
 BUSY_MESSAGE = ("Another GWWB recorder is using the recordings folder: another game window, "
                 "or a previous copy of this widget that is still closing. GWWB keeps trying by itself.")
 
+
+# Quest log and mission progress are rechecked this often while a span is open (ADR 0007).
+PROGRESS_CHECK_MS = 5000
 
 class RecorderBusy(ValueError):
     """Another recorder already owns this session folder. Kept for callers of older versions."""
@@ -134,6 +137,12 @@ class WorldRecorder:
         self.props_slowest_ms = 0.0
         # Wall-clock records of span starts (ADR 0003). Unknown when not saved.
         self.clock_saved = self.clock_failed = self.clock_unknown = 0
+        # Quest log and story progress (ADR 0007): at span start, then on change.
+        self.progress_saved = self.progress_failed = 0
+        self.progress_slowest_ms = 0.0
+        self.progress_here = None
+        self._progress_last = None
+        self._progress_due = None
 
     @property
     def locked(self):
@@ -365,8 +374,12 @@ class WorldRecorder:
             self.span_start, self.span_map, self.span_instance, self.frame_t = now, map_id, instance, None
             self._snapshot_props(now, map_id, opened["span"])
             self._stamp_clock(now, opened["span"])
+            self._progress_last = None
+            self._check_progress(now, map_id, opened["span"])
             if map_id not in self.maps_seen:
                 self.maps_seen.append(map_id)
+        elif self._progress_due is not None and now >= self._progress_due:
+            self._check_progress(now, map_id, codec.span_count)
         if self.frame_t is not None and now - self.frame_t < self.interval_ms:
             return
         if now <= codec.last_t and self.frame_t is not None:
@@ -452,6 +465,35 @@ class WorldRecorder:
             return
         self.pool.submit(world_clock.write, self.root, data).add_done_callback(self._clock_written)
 
+    def _check_progress(self, t, map_id, span):
+        """Quest log and mission progress when they differ from the last record of
+        this span. Checked every PROGRESS_CHECK_MS. Never ends the recording."""
+        reader = getattr(self.source, "progress", None)
+        if not callable(reader):
+            return
+        self._progress_due = t + PROGRESS_CHECK_MS
+        try:
+            parts, read_ms = reader(map_id)
+            self.progress_slowest_ms = max(self.progress_slowest_ms, float(read_ms))
+            key = world_progress.content(parts)
+            quests = parts.get("quests")
+            self.progress_here = sum(1 for q in quests if q.get("here")) if type(quests) is list else None
+            if key == self._progress_last:
+                return
+            data = world_progress.record(source=self.source.source, session=self.journal.session, span=span,
+                                         t_ms=t, map_id=map_id, parts=parts)
+        except Exception:
+            self.progress_failed += 1
+            return
+        self._progress_last = key
+        self.pool.submit(world_progress.write, self.root, data).add_done_callback(self._progress_written)
+
+    def _progress_written(self, future):
+        if future.exception() is None:
+            self.progress_saved += 1
+        else:
+            self.progress_failed += 1
+
     def _clock_written(self, future):
         if future.exception() is None:
             self.clock_saved += 1
@@ -481,6 +523,9 @@ class WorldRecorder:
             decor_maps=self.props_saved, decor_failed=self.props_failed, decor_props=self.props_count,
             decor_slowest_ms=self.props_slowest_ms,
             clock_spans=self.clock_saved, clock_failed=self.clock_failed, clock_unknown=self.clock_unknown,
+            **({} if not callable(getattr(self.source, "progress", None)) else dict(
+                quest_records=self.progress_saved, quest_failed=self.progress_failed,
+                quest_here=self.progress_here, quest_slowest_ms=self.progress_slowest_ms)),
             last_saved=self.last_saved, message=self.message, error=self.error,
         )
 

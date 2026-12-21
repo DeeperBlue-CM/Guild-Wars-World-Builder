@@ -26,6 +26,7 @@ FILES = (
     "gwwb_world/world_context.py", "gwwb_world/world_props.py", "gwwb_world/exploration.py",
     "gwwb_world/world_coverage.py", "gwwb_world/world_clock.py", "gwwb_world/world_overlay.py",
     "gwwb_world/world_overlay_host.py", "gwwb_world/build.py", "gwwb_world/world_share.py",
+    "gwwb_world/world_progress.py",
 )
 
 

@@ -73,8 +73,10 @@ class ReforgedWorld:
 
     def __init__(self, maps, arrays, agents, *, native_agent=None, skillbar=None, party=None,
                  events=None, item_api=None, effects=None, skill=None, system=None, local_names=False,
-                 props=None, utc=None):
+                 props=None, utc=None, progress=None):
         self.maps, self.arrays, self.agents = maps, arrays, agents
+        if callable(progress):
+            self.progress = progress          # Quest log and mission progress, see world_progress.
         if callable(props):
             self.map_props = props            # Map decor reader, see world_props.HostProps.
         if callable(utc):

@@ -206,7 +206,7 @@ class WorldAppTests(unittest.TestCase):
                   Agent=NS(**{n: call for n in world_app.REQUIRED["agent records"][1]}),
                   PyAgent=NS(get_controlled_character_id=call), PyAgentEvents=NS(peek_events=call),
                   PySkillbar=NS(Skillbar=object), PyParty=NS(PyParty=object), PyMap=NS(),
-                  PySystem=NS(get_tick_count64=call))
+                  PySystem=NS(get_tick_count64=call), PyQuest=NS(PyQuest=object))
         self.assertEqual(world_app.host_gaps(full), ([], []))
         old = NS(**{**vars(full), "Map": NS(IsMapReady=call), "PySkillbar": NS()})
         with patch.dict(sys.modules, {"PySkillbar": None}):

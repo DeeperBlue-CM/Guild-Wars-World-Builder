@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "py4gw" / "WorldBuilder"))
-from gwwb_world.world_view import DEFAULT_HINT, TITLE, UNKNOWN, WorldView  # noqa: E402
+from gwwb_world.world_view import DEFAULT_HINT, TITLE, UNKNOWN, WorldView, coverage_label  # noqa: E402
 
 # Point GWWB_PYIMGUI_STUBS at <Py4GW install>/stubs/PyImGui.pyi to check the host declarations.
 STUBS = Path(os.environ.get("GWWB_PYIMGUI_STUBS") or "PyImGui-stubs-not-configured.pyi")
@@ -128,7 +128,7 @@ class WorldViewTests(unittest.TestCase):
         self.assertEqual(ui.buttons, ["start", "coverage", "details"])
         self.assertIn("Plains of Jarin", ui.lines)
         self.assertIn("[ ] Ready", ui.lines)
-        self.assertIn("Coverage unknown", ui.lines)
+        self.assertFalse([line for line in ui.lines if line.startswith("Coverage")])  # No value to show.
         self.assertIn("Press Start Recording, play normally, then Stop & Save.", ui.lines)
         for label in COUNTS + ("Events",):
             self.assertNotIn(label, ui.joined)
@@ -151,9 +151,10 @@ class WorldViewTests(unittest.TestCase):
         self.assertIn("[REC] Recording 04:32", ui.lines)
         self.assertEqual(ui.buttons, ["stop", "coverage", "details"])
         self.assertEqual(ui.labels[0], "Stop & Save")
-        for line in ("Seen in last sample", "NPCs or minipets 24", "Enemies 38", "Allies 3",
-                     "Summons 2", "Objects 5", "Events 1,284"):
+        for line in ("Around you now", "NPCs or minipets 24", "Enemies 38", "Allies 3",
+                     "Summons 2", "Objects 5"):
             self.assertIn(line, ui.lines)
+        self.assertNotIn("Events", ui.joined)  # Technical: kept in Details → Technical details.
         self.assertNotIn("Recording. Unknown values stay unknown.", ui.lines)
         ui = self.frame(recording_state(elapsed_ms=3_725_000))
         self.assertIn("[REC] Recording 1:02:05", ui.lines)
@@ -171,12 +172,14 @@ class WorldViewTests(unittest.TestCase):
         self.assertNotIn("legacy", ui.buttons)
         self.assertNotIn("mode", ui.buttons)
 
-    def test_saved_locally_says_nothing_is_uploaded(self):
+    def test_saved_locally_says_where_the_recording_goes(self):
         state = idle_state(last_saved=dict(path="private/path.json", status="complete"),
                            message="Saved locally.")
+        shared = self.frame(dict(state, share_mode="on"))
+        self.assertIn("Kept on this computer and shared with the GWWB owner.", shared.lines)
         ui = self.frame(state, click="details")
         self.assertIn("[OK] Saved locally", ui.lines)
-        self.assertIn("Kept on this computer. Nothing is uploaded.", ui.lines)
+        self.assertIn("Kept on this computer.", ui.lines)
         self.assertNotIn("Saved locally.", ui.lines)
         self.assertIn("Last recording  complete", ui.lines)
         self.assertNotIn("private", ui.joined)
@@ -205,6 +208,9 @@ class WorldViewTests(unittest.TestCase):
         ui = self.frame(idle_state(source="synthetic", map_name="Synthetic Glade"))
         self.assertIn("[SIM] Simulation · invented data, not your game", ui.lines)
         self.frame(idle_state(source="synthetic"), click="details")
+        ui = self.frame(idle_state(source="synthetic"))
+        self.assertNotIn("mode", ui.buttons)  # Folded under Technical details.
+        self.frame(idle_state(source="synthetic"), click="technical")
         ui = self.frame(idle_state(source="synthetic"), ("live", None), click="mode")
         self.assertIn("Leave simulation", ui.labels)
         self.assertIn("Source  Simulation", ui.lines)
@@ -235,29 +241,25 @@ class WorldViewTests(unittest.TestCase):
         ui = self.frame(recording_state(visible={}, events=None))
         for label in COUNTS:
             self.assertIn(f"{label} {UNKNOWN}", ui.lines)
-        self.assertIn(f"Events {UNKNOWN}", ui.lines)
         self.assertNotIn("NPCs or minipets 0", ui.lines)
         ui = self.frame(recording_state(visible=dict(enemy=3, ally=None, npc_minipet=True)))
         self.assertIn("Enemies 3", ui.lines)
         self.assertIn(f"Allies {UNKNOWN}", ui.lines)
         self.assertIn(f"NPCs or minipets {UNKNOWN}", ui.lines)
         self.assertIn("Objects 0", ui.lines)  # A real sample counted every kind.
+        self.view.show_details = self.view.show_technical = True
         ui = self.frame(recording_state(visible="corrupt", events=-1))
         self.assertIn(f"Enemies {UNKNOWN}", ui.lines)
-        self.assertIn(f"Events {UNKNOWN}", ui.lines)
+        self.assertIn(f"Segments 2  ·  Maps visited 2  ·  Events {UNKNOWN}", ui.lines)
 
     def test_coverage_share_requires_a_denominator(self):
         for coverage in (None, 0.42, 42, "42%", dict(covered=18), dict(covered=18, total=0),
                          dict(covered=300, total=240), dict(covered=True, total=240),
                          dict(covered=-1, total=240)):
-            ui = self.frame(idle_state(coverage=coverage))
-            self.assertIn("Coverage unknown", ui.lines, coverage)
-        ui = FakeUI()
-        self.view.draw(ui, idle_state(coverage=dict(covered=18, total=240)))
-        self.assertIn("Coverage 18 of 240 cells (7%)", ui.lines)
-        ui = FakeUI()
-        self.view.draw(ui, idle_state(coverage=dict(covered=2, total=3, unit="floors")))
-        self.assertIn("Coverage 2 of 3 floors (66%)", ui.lines)  # Rounded down, never up.
+            self.assertEqual(coverage_label(coverage), "Coverage unknown", coverage)
+        self.assertEqual(coverage_label(dict(covered=18, total=240)), "Coverage 18 of 240 cells (7%)")
+        # Rounded down, never up.
+        self.assertEqual(coverage_label(dict(covered=2, total=3, unit="floors")), "Coverage 2 of 3 floors (66%)")
 
     def test_details_are_off_by_default_and_toggle_locally(self):
         state = recording_state(damaged=1)
@@ -265,13 +267,17 @@ class WorldViewTests(unittest.TestCase):
         self.assertEqual(ui.labels[-1], "Details")
         self.assertNotIn("Sampling every 500 ms", ui.lines)
         ui = self.frame(state, None, click="details")
-        self.assertEqual(ui.labels[-1], "Details")  # Caption follows on the next frame; content now.
-        for line in ("Source  Py4GW Reforged", "Map ID  430", "Sampling every 500 ms",
-                     "Samples 545  ·  Tracks 96", "Segments 2  ·  Maps visited 2",
-                     "Rows on disk 1,200  ·  Waiting to save 3", "Largest save backlog 12 rows",
-                     "Slowest sample 4.2 ms  ·  Slowest write 18.0 ms",
-                     "Recovered after a crash 1  ·  Damaged, set aside 1", "Saved recordings 4",
+        self.assertIn("Details", ui.labels)  # Caption follows on the next frame; content now.
+        for line in ("Recovered after a crash 1  ·  Damaged, set aside 1", "Saved recordings 4",
                      "Recordings stay in %LOCALAPPDATA%/GWWB/sessions unless you share them below. GWWB itself uploads nothing."):
+            self.assertIn(line, ui.lines)
+        self.assertEqual(ui.labels[-1], "Technical details")
+        self.assertNotIn("Sampling every 500 ms", ui.lines)  # Diagnostics stay folded.
+        ui = self.frame(state, None, click="technical")
+        for line in ("Source  Py4GW Reforged", "Map ID  430", "Sampling every 500 ms",
+                     "Samples 545  ·  Tracks 96", "Segments 2  ·  Maps visited 2  ·  Events 1,284",
+                     "Rows on disk 1,200  ·  Waiting to save 3", "Largest save backlog 12 rows",
+                     "Slowest sample 4.2 ms  ·  Slowest write 18.0 ms"):
             self.assertIn(line, ui.lines)
         self.assertIn("Last sample by kind  self 1, ally 2, neutral 1, enemy 38, spirit_pet 1, "
                       "minion 1, npc_minipet 24, gadget 4, item 1", ui.lines)
@@ -279,7 +285,8 @@ class WorldViewTests(unittest.TestCase):
         self.assertNotIn("mode", ui.buttons)
         ui = self.frame(state)
         self.assertIn("Sampling every 500 ms", ui.lines)  # Stays open across frames.
-        self.assertEqual(ui.labels[-1], "Hide details")
+        self.assertIn("Hide details", ui.labels)
+        self.assertEqual(ui.labels[-1], "Hide technical details")
         ui = self.frame(state, click="details")
         self.assertNotIn("Sampling every 500 ms", ui.lines)
         self.assertFalse(self.view.show_details)
@@ -290,11 +297,11 @@ class WorldViewTests(unittest.TestCase):
                   recording_state(recording=False, saving=True), idle_state(error=True), {})
         for state in states:
             for opened in (False, True):
-                self.view.show_details = opened
+                self.view.show_details = self.view.show_technical = opened
                 ui = self.frame(state)
                 for caption, key in zip(ui.labels, ui.buttons):
                     seen.setdefault(key, set()).add(caption)
-        self.assertEqual(set(seen), {"start", "stop", "coverage", "details", "legacy", "mode"})
+        self.assertEqual(set(seen), {"start", "stop", "coverage", "details", "technical", "legacy", "mode"})
         self.assertEqual(seen["start"], {"Start Recording"})
         self.assertEqual(seen["stop"], {"Stop & Save"})
 
@@ -304,13 +311,13 @@ class WorldViewTests(unittest.TestCase):
                       last_saved="done", source=7, message=b"bytes", error=1, coverage=[]),
                       dict(recording=True), dict(saving=True), dict(error=True)):
             for opened in (False, True):
-                self.view.show_details = opened
+                self.view.show_details = self.view.show_technical = opened
                 ui = FakeUI(width=260)
                 self.view.draw(ui, state)
                 self.assertEqual(ui.windows, ["begin", "end"])
                 self.assertTrue(ui.lines)
         ui = FakeUI()
-        self.view.show_details = True
+        self.view.show_details = self.view.show_technical = True
         self.view.draw(ui, {})
         self.assertIn("Map unknown", ui.lines)
         self.assertIn("[..] Waiting for map", ui.lines)

@@ -16,10 +16,12 @@ import re
 import secrets
 import time
 
-from . import world_clock, world_props
+from . import world_clock, world_progress, world_props
 from .world_store import MAX_BYTES
 
-CONSENT_VERSION = 1
+# Raised when a shared recording holds more than the tester agreed to. 2: quest log and
+# story progress (ADR 0007). An older agreement stops sharing until the tester agrees again.
+CONSENT_VERSION = 2
 LAYOUT = "gwwb-share-v1"
 SOURCE = "py4gw-reforged"
 SETTINGS = "share.json"
@@ -43,6 +45,7 @@ MESSAGES = {
     "withdrawn": "Removed {n} shared files from the folder. Copies the owner already collected stay with "
                  "the owner: ask them to delete those.",
     "withdraw_failed": "Some shared files could not be removed. Check the folder, then try again.",
+    "renewed": "Thank you. New recordings will be shared, with their quest log.",
 }
 
 
@@ -141,10 +144,11 @@ def _copy(source, target):
 
 
 def _index_side_files(root, known):
-    """Session id of each decor and clock file not seen yet. Unreadable files are skipped."""
+    """Session id of each decor, clock and progress file not seen yet. Unreadable files are skipped."""
     found = {}
     for folder, lister, loader in (("maps", world_props.list_snapshots, world_props.load),
-                                   ("clock", world_clock.list_records, world_clock.load)):
+                                   ("clock", world_clock.list_records, world_clock.load),
+                                   ("progress", world_progress.list_records, world_progress.load)):
         try:
             paths = lister(root)
         except (OSError, ValueError):
@@ -218,7 +222,7 @@ def sync(root, settings, sent, index):
             files += [(folder / f"{s}.gws", f"sessions/{s}.gws") for s in segments]
             files += [(root / key, key) for key in sorted(by_session.get(session, ()))]
             try:
-                for sub in ("sessions", "maps", "clock"):
+                for sub in ("sessions", "maps", "clock", "progress"):
                     (dest / sub).mkdir(parents=True, exist_ok=True)
                 for source, relative in files:
                     _copy(source, dest / relative)
@@ -246,7 +250,7 @@ def withdraw(settings, sent):
                     removed += 1
             except OSError:
                 failed += 1
-    for sub in ("sessions", "maps", "clock", ""):
+    for sub in ("sessions", "maps", "clock", "progress", ""):
         try:
             (dest / sub).rmdir()  # Only when empty.
         except OSError:
@@ -314,6 +318,21 @@ class Share:
                     continue
         return found
 
+    def _outdated(self):
+        return self.settings is not None and self.settings["consent"] < CONSENT_VERSION
+
+    def renew(self):
+        """Agree to the current list. Recordings saved before now stay private."""
+        if not self._outdated():
+            return
+        before = set(self._manifests()) - set(self.sent)
+        value = {**self.settings, "consent": CONSENT_VERSION, "since": self.wall(), "enabled": True,
+                 "before": sorted(set(self.settings["before"]) | before)}
+        value.pop("paused", None)
+        if self._save_settings(value):
+            self.message = MESSAGES["renewed"]
+            self.kick()
+
     def pause(self):
         if self.settings and self.settings["enabled"]:
             if self._save_settings({**self.settings, "enabled": False, "paused": self.wall()}):
@@ -351,7 +370,8 @@ class Share:
             if not self.job.done():
                 return
             self._finish()
-        if self.settings and self.settings["enabled"] and self.clock() >= self.next_sync:
+        if (self.settings and self.settings["enabled"] and not self._outdated()
+                and self.clock() >= self.next_sync):
             self.job_kind = "sync"
             self.job = self.pool.submit(sync, self.root, dict(self.settings), dict(self.sent), dict(self.index))
             self.next_sync = self.clock() + RETRY_S
@@ -404,6 +424,8 @@ class Share:
             mode = "checked"
         elif settings is None:
             mode = "off"
+        elif self._outdated():
+            mode = "renew"
         else:
             mode = "on" if settings["enabled"] else "paused"
         return dict(share_mode=mode, share_sent=len(self.sent), share_waiting=self.waiting,

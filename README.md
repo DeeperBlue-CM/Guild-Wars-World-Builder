@@ -22,6 +22,7 @@ GWWB records what a Guild Wars client shows around the player and replays it off
 | [Product roadmap](docs/roadmap.md) | Plan unified recording, the English interface and collaborative cartography. |
 | [Session format](docs/world-session.md) and [ADR 0001](docs/adr/0001-unified-world-session.md) | Read or write World Recorder sessions. |
 | [ADR 0002](docs/adr/0002-map-decor-and-seasonal-context.md) | Keep map decor and festival observations apart from the regular population. |
+| [ADR 0007](docs/adr/0007-quest-and-story-progress.md) | Keep the player's quest log and mission progress beside each recording, to learn which quests change a map. |
 | [Host capabilities](docs/host-capabilities.md) | See what Py4GW Reforged exposes, what GWWB records and what stays unknown. |
 | [Field test](docs/field-test-world-recorder.md) | Run the first in-game check of the World Recorder. |
 | [Session dataset proposal](docs/session-datasets.md) and [D1 prototype](docs/dataset-d1.md) | Design repeated-run analysis and learning from demonstrations in simulation. |

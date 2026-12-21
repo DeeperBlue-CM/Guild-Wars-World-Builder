@@ -63,7 +63,8 @@ SHARE_DISCLOSURE = (
     "Your sync client then sends it to the owner.",
     "It holds positions, map ids, model ids, professions and levels of you, your party, NPCs, enemies, "
     "summons and objects every 500 ms, your skill bar, attributes and target, combat events, and the UTC "
-    "minute each part started.",
+    "minute each part started, plus your quest log (quest ids, their state and the maps they name) and "
+    "your mission progress, to learn which quests change a map.",
     "It holds no character, account or guild name, no chat and no other player. Recordings saved before "
     "now are never sent.",
     "You can pause at any time, and withdraw the files this computer put in the folder.",
@@ -176,6 +177,7 @@ class WorldView:
 
     def __init__(self):
         self.show_details = False
+        self.show_technical = False   # Diagnostics for developers, folded inside Details.
         self.share_text = ""          # The folder path being typed, kept across frames.
         self.confirm_withdraw = False
 
@@ -218,7 +220,6 @@ class WorldView:
             row.place(_button_px(details))
             if ui.button(details):
                 self.show_details = not self.show_details
-            ui.text(coverage_label(state.get("coverage")))
             self._map_layer(ui, state, width)
             if state.get("build_changed") is True:
                 ui.text_colored(_GOLD, "[!] The widget files were updated. Disable and enable the widget "
@@ -226,8 +227,14 @@ class WorldView:
 
             if self.show_details:
                 ui.separator()
-                self._details(ui, state, button)
+                self._details(ui, state)
                 self._share(ui, state, button)
+                ui.separator()
+                technical = "Hide technical details##technical" if self.show_technical else "Technical details##technical"
+                if ui.button(technical):
+                    self.show_technical = not self.show_technical
+                if self.show_technical:
+                    self._technical(ui, state, button)
             return clicked[0] if clicked else None
         finally:
             ui.end()
@@ -235,7 +242,7 @@ class WorldView:
     def _share(self, ui, state, button):
         """Details → Share recordings (ADR 0006). Off until the tester agrees."""
         mode = state.get("share_mode")
-        if mode not in ("off", "checked", "on", "paused"):
+        if mode not in ("off", "checked", "renew", "on", "paused"):
             return
         ui.separator()
         ui.text("Share recordings")
@@ -252,6 +259,15 @@ class WorldView:
             button("I agree: share new recordings##share_agree", ("share_agree", None))
             ui.same_line()
             button("Cancel##share_cancel", ("share_cancel", None))
+        elif mode == "renew" and not self.confirm_withdraw:
+            ui.text_colored(_GOLD, "[!] Sharing is stopped: GWWB now shares more than you agreed to. "
+                                   "Read the list, then agree again to keep sharing.")
+            for line in SHARE_DISCLOSURE:
+                ui.text_wrapped(line)
+            button("I agree: share new recordings##share_renew", ("share_renew", None))
+            ui.same_line()
+            if ui.button("Withdraw shared recordings##share_withdraw"):
+                self.confirm_withdraw = True
         else:
             sent, waiting = _count(state.get("share_sent")), _count(state.get("share_waiting"))
             if mode == "on":
@@ -323,7 +339,10 @@ class WorldView:
         elif recording and (state.get("ready") is not True or _count(state.get("current_map")) is None):
             ui.text_colored(_GOLD, "[..] Paused while the map loads")
         if key == "saved":
-            ui.text_wrapped("Kept on this computer. Nothing is uploaded.")
+            if state.get("share_mode") == "on":
+                ui.text_wrapped("Kept on this computer and shared with the GWWB owner.")
+            else:
+                ui.text_wrapped("Kept on this computer.")
 
         if state.get("error") is True:
             message = _text(state.get("message")) or "The last action did not finish."
@@ -340,18 +359,39 @@ class WorldView:
             ui.text_colored(_GOLD, f"[!] {damaged} damaged {noun} set aside. See Details.")
 
         if recording or key == "saving":
-            ui.text("Seen in last sample")
+            ui.text("Around you now")
             row = _Row(ui, width)
             for label, value in group_counts(state.get("visible"), state.get("sampled")):
                 item = f"{label} {_fmt(value)}"
                 row.place(_text_px(item))
                 ui.text(item)
-            ui.text(f"Events {_fmt(_count(state.get('events')))}")
         else:
             ui.text_wrapped("Press Start Recording, play normally, then Stop & Save.")
 
     @staticmethod
-    def _details(ui, state, button):
+    def _details(ui, state):
+        """What a player needs: their recordings, this widget's version, host gaps."""
+        ui.text(f"Saved recordings {_fmt(_count(state.get('sessions')))}")
+        saved = state.get("last_saved")
+        if type(saved) is dict and saved.get("status") in ("complete", "partial"):
+            ui.text("Last recording  " + ("complete" if saved["status"] == "complete" else "incomplete"))
+        recovered, damaged = _count(state.get("recovered")), _count(state.get("damaged"))
+        if recovered or damaged:
+            ui.text_wrapped(f"Recovered after a crash {_fmt(recovered)}  ·  Damaged, set aside {_fmt(damaged)}")
+        ui.text_wrapped("Recordings stay in %LOCALAPPDATA%/GWWB/sessions unless you share them below. "
+                        "GWWB itself uploads nothing.")
+        missing = state.get("host_missing")
+        if type(missing) is list and missing:
+            ui.text_wrapped("Not available on this Py4GW, recorded as unknown: "
+                            + ", ".join(str(m) for m in missing) + ".")
+        build = state.get("build_id")
+        loaded = state.get("build_loaded")
+        ui.text(f"Widget build {build if type(build) is str else UNKNOWN}"
+                f"  ·  loaded {loaded if type(loaded) is str else UNKNOWN}")
+
+    @staticmethod
+    def _technical(ui, state, button):
+        """Diagnostics for field tests and bug reports."""
         source = state.get("source")
         if source == "synthetic":
             ui.text("Source  Simulation")
@@ -366,7 +406,8 @@ class WorldView:
         ui.text(f"Samples {_fmt(_count(state.get('frames')))}  ·  Tracks {_fmt(_count(state.get('tracks')))}")
         maps = state.get("maps")
         visited = len(maps) if type(maps) is list else None
-        ui.text_wrapped(f"Segments {_fmt(_count(state.get('spans')))}  ·  Maps visited {_fmt(visited)}")
+        ui.text_wrapped(f"Segments {_fmt(_count(state.get('spans')))}  ·  Maps visited {_fmt(visited)}"
+                        f"  ·  Events {_fmt(_count(state.get('events')))}")
         ui.text_wrapped(f"Rows on disk {_fmt(_count(state.get('durable')))}  ·  "
                         f"Waiting to save {_fmt(_count(state.get('unsynced')))}")
         ui.text_wrapped(f"Largest save backlog {_fmt(_count(state.get('peak_queue')))} rows")
@@ -382,6 +423,13 @@ class WorldView:
             failed = _count(state.get("decor_failed"))
             if failed:
                 ui.text_colored(_GOLD, f"[!] Map decor not saved for {failed} maps. The recording is not affected.")
+        if "quest_records" in state:
+            ui.text_wrapped(f"Quest context saved {_fmt(_count(state.get('quest_records')))}  ·  "
+                            f"quests for this map {_fmt(_count(state.get('quest_here')))}  ·  "
+                            f"slowest read {_ms(state.get('quest_slowest_ms'))}")
+            failed = _count(state.get("quest_failed"))
+            if failed:
+                ui.text_colored(_GOLD, f"[!] Quest context not saved {failed} times. The recording is not affected.")
         if state.get("overlay_available") is True:
             walked, compass = _count(state.get("overlay_walked")), _count(state.get("overlay_compass"))
             ui.text_wrapped(f"Map layer  {_fmt(walked)} walked · {_fmt(compass)} compass · "
@@ -397,26 +445,12 @@ class WorldView:
                 ui.text_colored(_GOLD, "[!] The map layer is too detailed and shows only part of this map.")
         ui.text_wrapped(f"Recovered after a crash {_fmt(_count(state.get('recovered')))}  ·  "
                         f"Damaged, set aside {_fmt(_count(state.get('damaged')))}")
-        ui.text(f"Saved recordings {_fmt(_count(state.get('sessions')))}")
-        saved = state.get("last_saved")
-        if type(saved) is dict and saved.get("status") in ("complete", "partial"):
-            ui.text("Last recording  " + ("complete" if saved["status"] == "complete" else "incomplete"))
         visible = state.get("visible")
         if type(visible) is dict and visible:
             parts = [f"{kind} {_fmt(_count(visible.get(kind, 0)))}" for kind in KINDS]
             ui.text_wrapped("Last sample by kind  " + ", ".join(parts))
         else:
             ui.text_wrapped(f"Last sample by kind  {UNKNOWN}")
-        ui.text_wrapped("Recordings stay in %LOCALAPPDATA%/GWWB/sessions unless you share them below. "
-                        "GWWB itself uploads nothing.")
-        missing = state.get("host_missing")
-        if type(missing) is list and missing:
-            ui.text_wrapped("Not available on this Py4GW, recorded as unknown: "
-                            + ", ".join(str(m) for m in missing) + ".")
-        build = state.get("build_id")
-        loaded = state.get("build_loaded")
-        ui.text(f"Widget build {build if type(build) is str else UNKNOWN}"
-                f"  ·  loaded {loaded if type(loaded) is str else UNKNOWN}")
         if state.get("recording") is not True and state.get("saving") is not True:
             ui.spacing()
             button("Legacy visit plans##legacy", ("legacy", None))

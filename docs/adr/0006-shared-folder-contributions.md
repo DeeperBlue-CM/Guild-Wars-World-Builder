@@ -15,6 +15,7 @@ A tester already runs a cloud client that syncs a local folder (Google Drive for
    - GWWB writes and deletes a probe file there. A missing, unwritable or linked folder, or one inside the GWWB data folder, is refused with a fixed message.
    - The widget then lists what a recording contains. Sharing starts only when the tester presses **I agree: share new recordings**.
    - The choice is stored in `%LOCALAPPDATA%/GWWB/share.json`: folder, a random contributor id, the consent text version and the recordings that existed at that moment.
+   - When a shared recording starts to hold more, the consent version rises. Version 2 adds the quest log and mission progress ([ADR 0007](0007-quest-and-story-progress.md)). An older agreement stops sharing until the tester reads the new list and agrees again; recordings saved in between stay private.
 2. **New recordings only.** Recordings saved before the agreement are never sent. Every complete or partial recording sealed after it is copied once, with its decor snapshots and span clocks.
 3. **Layout and copy rules.**
    - Files go to `<folder>/gwwb-share-v1/<contributor>/` with `sessions/`, `maps/` and `clock/`. They keep their content-hash names and bytes. A manifest and its segments share one folder, as on the tester's computer.

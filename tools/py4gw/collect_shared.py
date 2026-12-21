@@ -30,15 +30,16 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from WorldBuilder.gwwb_world import world_clock, world_props  # noqa: E402
+from WorldBuilder.gwwb_world import world_clock, world_progress, world_props  # noqa: E402
 from WorldBuilder.gwwb_world.world_share import LAYOUT, SOURCE  # noqa: E402
 from WorldBuilder.gwwb_world.world_store import MAX_BYTES, load_session  # noqa: E402
 
 DEPTH = 4
 CONTRIBUTOR = re.compile(r"^[0-9a-f]{16}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-LIMITS = {"sessions": MAX_BYTES, "maps": world_props.MAX_BYTES, "clock": world_clock.MAX_BYTES}
-SUFFIXES = {"sessions": (".json", ".gws"), "maps": (".json",), "clock": (".json",)}
+LIMITS = {"sessions": MAX_BYTES, "maps": world_props.MAX_BYTES, "clock": world_clock.MAX_BYTES,
+          "progress": world_progress.MAX_BYTES}
+SUFFIXES = {"sessions": (".json", ".gws"), "maps": (".json",), "clock": (".json",), "progress": (".json",)}
 
 
 def _linked(path):
@@ -105,7 +106,7 @@ def _publish(source, target, counts, key):
 
 def collect_contributor(folder, collection, staging, counts):
     """Validate one contributor folder in `staging`, then publish into `collection`."""
-    for sub in ("sessions", "maps", "clock"):
+    for sub in ("sessions", "maps", "clock", "progress"):
         (staging / sub).mkdir(parents=True)
         source = folder / sub
         if not _plain_dir(source):
@@ -139,7 +140,7 @@ def collect_contributor(folder, collection, staging, counts):
         for segment in segments:
             _publish(staging / "sessions" / f"{segment}.gws", target / status / f"{segment}.gws", counts, "segment")
         _publish(manifest, target / status / manifest.name, counts, "session")
-    for sub, loader in (("maps", world_props.load), ("clock", world_clock.load)):
+    for sub, loader in (("maps", world_props.load), ("clock", world_clock.load), ("progress", world_progress.load)):
         for path in sorted((staging / sub).glob("*.json")):
             try:
                 body = loader(path)
@@ -184,8 +185,10 @@ def lines(counts):
         f"invalid {c['maps_invalid']}, without an accepted recording {c['maps_orphan']}.",
         f"Span clocks new {c['clock_new']}, already collected {c['clock_known']}, "
         f"invalid {c['clock_invalid']}, without an accepted recording {c['clock_orphan']}.",
+        f"Quest and progress records new {c['progress_new']}, already collected {c['progress_known']}, "
+        f"invalid {c['progress_invalid']}, without an accepted recording {c['progress_orphan']}.",
         f"Files ignored {c['ignored']}, refused (not a regular file or too large) {c['rejected']}, "
-        f"other conflicts {c['segment_conflict'] + c['maps_conflict'] + c['clock_conflict']}.",
+        f"other conflicts {c['segment_conflict'] + c['maps_conflict'] + c['clock_conflict'] + c['progress_conflict']}.",
     ]
 
 

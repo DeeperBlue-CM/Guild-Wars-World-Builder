@@ -38,7 +38,9 @@ Recordings are kept in `%LOCALAPPDATA%\GWWB\sessions\py4gw-reforged\`. Other pla
 
 Sharing is **off** until you turn it on. When it is on, each recording you save from then on is copied to the folder the owner shared with you, and your sync app sends it.
 
-**What a shared recording contains:** positions, map ids, model ids, professions and levels of you, your party, NPCs, enemies, summons and objects every 500 ms; your skill bar, attributes and target; combat events; the UTC minute each part of the recording started; and map decor snapshots. **It contains no character, account or guild name, no chat and no other player.** Recordings saved before you agree are never sent.
+**What a shared recording contains:** positions, map ids, model ids, professions and levels of you, your party, NPCs, enemies, summons and objects every 500 ms; your skill bar, attributes and target; combat events; the UTC minute each part of the recording started; map decor snapshots; and your quest log and mission progress as numbers (quest ids, their state and the maps they name), because some quests change which enemies and decorations a map has. **It contains no character, account or guild name, no quest text, no chat and no other player.** Recordings saved before you agree are never sent.
+
+If a new version shares more than you agreed to, sharing stops and **Details** shows the new list: agree again to continue. Recordings saved in between are never sent.
 
 ### Set it up once
 
@@ -80,6 +82,6 @@ Open a **Tester feedback** issue on the project's GitHub page, or send the same 
 ## Known limits of this preview
 
 - Equipment is not readable with the current Py4GW and stays unknown.
-- The skill an agent is casting, dialogues and quests are not recorded yet.
+- The skill an agent is casting and dialogues are not recorded yet. Quests are recorded but not analysed yet.
 - An NPC that disappears for a moment can come back under a new track id: counts of tracks are not counts of NPCs.
 - The coverage map and the mission map layer show your own recordings only.

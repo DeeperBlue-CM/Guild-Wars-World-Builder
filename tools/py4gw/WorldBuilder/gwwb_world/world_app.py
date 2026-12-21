@@ -102,6 +102,7 @@ OPTIONAL = {
     "party roles": ("PyParty", "PyParty"),
     "map decor": ("PyMap", None),
     "event clock": ("PySystem", "get_tick_count64"),
+    "quest log": ("PyQuest", "PyQuest"),
 }
 
 
@@ -134,6 +135,7 @@ def live_source(home):
     system = _native(host, "PySystem")
     events = ReforgedEvents.from_host(_native(host, "PyAgentEvents"), system)
     from .world_context import refresh_from_host
+    from .world_progress import HostProgress
     from .world_props import HostProps
     skillbar = getattr(_native(host, "PySkillbar"), "Skillbar", None)
     party = getattr(_native(host, "PyParty"), "PyParty", None)
@@ -141,7 +143,8 @@ def live_source(home):
                           skillbar=skillbar, party=party, events=events, item_api=_native(host, "PyItem"),
                           effects=getattr(host, "Effects", None), skill=getattr(host, "Skill", None),
                           system=system, local_names=_local_names(home),
-                          props=HostProps.from_host(_native(host, "PyMap")), utc=time.time)
+                          props=HostProps.from_host(_native(host, "PyMap")), utc=time.time,
+                          progress=HostProgress.from_host(host))
     # Festival map variants, as the host lists them, for offline seasonal context.
     refresh_from_host(home, world.map_name)
     world.host_missing = optional
@@ -349,6 +352,8 @@ class WorldApp:
             share.cancel()
         elif action == "share_agree":
             share.agree()
+        elif action == "share_renew":
+            share.renew()
         elif action == "share_pause":
             share.pause()
         elif action == "share_resume":

@@ -17,7 +17,7 @@ import unittest
 TOOLS = Path(__file__).resolve().parents[2] / "tools" / "py4gw"
 sys.path.insert(0, str(TOOLS))
 import collect_shared  # noqa: E402
-from WorldBuilder.gwwb_world import world_clock, world_share  # noqa: E402
+from WorldBuilder.gwwb_world import world_clock, world_progress, world_share  # noqa: E402
 from WorldBuilder.gwwb_world.world_store import load_session  # noqa: E402
 from test_world_share import Clock, record  # noqa: E402
 
@@ -48,6 +48,10 @@ class CollectTests(unittest.TestCase):
         _, utc = world_clock.read(time.time)
         world_clock.write(self.tester / "sessions" / "py4gw-reforged", world_clock.record(
             source="py4gw-reforged", session=session, span=1, t_ms=0, status="system", utc=utc))
+        world_progress.write(self.tester / "sessions" / "py4gw-reforged", world_progress.record(
+            source="py4gw-reforged", session=session, span=1, t_ms=0, map_id=430,
+            parts=dict(quest_log="read", active=None, quests=[], missions="unavailable",
+                       completed=None, bonus=None, completed_hm=None, bonus_hm=None)))
         for _ in range(10):
             share.tick()
             if share.job is None:
@@ -73,6 +77,7 @@ class CollectTests(unittest.TestCase):
         self.assertIn("Contributors 1.", text)
         self.assertIn("Recordings new 1, already collected 0, invalid 0, conflicts 0.", text)
         self.assertIn("Span clocks new 1,", text)
+        self.assertIn("Quest and progress records new 1, already collected 0, invalid 0,", text)
         copied = self.collected() / "saved" / self.manifest.name
         self.assertEqual(load_session(copied)[0]["status"], "complete")
         self.assertFalse(os.stat(copied).st_mode & stat.S_IWRITE)
@@ -107,10 +112,13 @@ class CollectTests(unittest.TestCase):
         orphan = world_clock.record(source="py4gw-reforged", session="f" * 32, span=1, t_ms=0,
                                     status="error", utc=None)
         world_clock.write(self.dest, orphan)                                   # No accepted recording.
+        bad = b'{"format":"gwwb-progress","version":1}'
+        (self.dest / "progress" / (sha256(bad).hexdigest() + ".json")).write_bytes(bad)  # Fields missing.
         (self.folder / world_share.LAYOUT / "not-a-contributor").mkdir()
         text = self.run_collect()
         self.assertIn("Recordings new 1, already collected 0, invalid 2, conflicts 0.", text)
         self.assertIn("without an accepted recording 1.", text)
+        self.assertIn("Quest and progress records new 1, already collected 0, invalid 1,", text)
         self.assertIn("Files ignored 2, refused (not a regular file or too large) 1", text)
         names = {p.name for p in self.collected().rglob("*")}
         self.assertNotIn("notes.txt", names)
