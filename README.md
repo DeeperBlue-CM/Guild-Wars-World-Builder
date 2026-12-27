@@ -4,6 +4,8 @@ GWWB records what a Guild Wars client shows around the player and replays it off
 
 **Experimental preview.** The World Recorder (`gwwb-session` v1) passes its synthetic tests and two independent readers, Python and Rust, agree on valid and damaged sessions. Owner recordings on more than ten maps, including festival outposts, saved complete sessions; incomplete host reads are now skipped ([ADR 0005](docs/adr/0005-incomplete-host-reads.md)). A first **tester preview** is being prepared: see below. The full field test is still in progress. An earlier Py4GW Reforged pilot recorded NPC and enemy visits on two maps with the legacy one-category notebook, which remains available. The repository includes no game client, launcher, native Py4GW libraries, maps, or player recordings.
 
+**New here?** Read the [project status](docs/project-status.md): what is done, what is being built and what comes next. [How it works](docs/how-it-works.md) explains the parts. To take part, read [CONTRIBUTING](CONTRIBUTING.md) and the [development guide](docs/development-guide.md).
+
 ## Tester preview
 
 | Read | Use it to |

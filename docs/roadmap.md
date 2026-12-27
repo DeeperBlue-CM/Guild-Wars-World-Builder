@@ -1,6 +1,6 @@
 # Product vision and delivery plan
 
-**Planning document · 14 December 2026** · [Current implementation](engineering-handoff.md) · [Session datasets](session-datasets.md)
+**Planning document · 14 December 2026** · [Current implementation](engineering-handoff.md) · [Session datasets](session-datasets.md) · [Short overview of the current state](project-status.md)
 
 ## What a contributor should experience
 

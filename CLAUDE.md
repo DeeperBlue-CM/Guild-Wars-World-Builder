@@ -7,7 +7,7 @@ Start here if you have no chat history. This public repository contains the **Wo
 1. Read the [engineering handoff](docs/engineering-handoff.md) for what ran, what broke and where to debug. The legacy field evidence applies to recorder commit `3ab4a52`. Then read [ADR 0001](docs/adr/0001-unified-world-session.md) and [the session format](docs/world-session.md).
 2. Run the commands below from the repository root. Inspect **map 16 → Journal** in the synthetic HTML. Follow one local track, change the playback time and check the age of its profile.
 3. Read the [product roadmap](docs/roadmap.md) and [session dataset design](docs/session-datasets.md). Both describe future work. [backlog.json](docs/backlog.json) drives the Rust offline checklist only.
-4. For a first development contribution, tackle **R1**. Map the fields to the host interfaces and add a synthetic fixture that exposes what the current single-category recorder misses. Keep the existing visit readers operational. Review the proposed session contract before changing the format.
+4. For a first contribution, pick a free subject from [CONTRIBUTING](CONTRIBUTING.md#where-to-help) and check [what not to work on](CONTRIBUTING.md#what-not-to-work-on). The [project status](docs/project-status.md) says what is being built now.
 
 ```sh
 git status --short --branch
